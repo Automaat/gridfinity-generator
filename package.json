@@ -40,7 +40,7 @@
 		"@threlte/extras": "^9.14.1",
 		"@types/three": "^0.187.0",
 		"fflate": "^0.8.3",
-		"manifold-3d": "^3.5.1",
+		"manifold-3d": "^4.0.0",
 		"replicad": "^1.0.0",
 		"replicad-opencascadejs": "^1.0.0",
 		"three": "^0.187.0"
