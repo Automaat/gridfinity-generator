@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,12 +10,30 @@ import { unzipSync } from 'fflate';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { parseProject } from '../lib/organizer/project.ts';
+import { save } from './files.ts';
 
 const entry = fileURLToPath(new URL('./main.ts', import.meta.url));
 
 async function example(name: string) {
 	return parseProject(await readFile('examples/organizers/' + name + '.json', 'utf8'));
 }
+
+it('discards an in-flight save on cancellation and keeps the filename reusable', async () => {
+	const dir = await mkdtemp(join(tmpdir(), 'organizer-save-'));
+	try {
+		const controller = new AbortController();
+		const pending = save(dir, 'part.stl', 'stl', Buffer.alloc(1024 * 1024), controller.signal);
+		controller.abort();
+		await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+		expect(await readdir(dir)).toEqual([]);
+		await save(dir, 'part.stl', 'stl', 'original');
+		await expect(save(dir, 'part.stl', 'stl', 'replacement')).rejects.toMatchObject({ code: 'EEXIST' });
+		expect(await readFile(join(dir, 'part.stl'), 'utf8')).toBe('original');
+		expect(await readdir(dir)).toEqual(['part.stl']);
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
+});
 
 it('cancels a timed-out MCP STEP build without creating its output', async () => {
 	const dir = await mkdtemp(join(tmpdir(), 'organizer-abort-'));

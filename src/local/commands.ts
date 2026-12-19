@@ -25,7 +25,7 @@ async function editable(dir: string, project: Project, file?: string, signal?: A
 	signal?.throwIfAborted();
 	const plan = summary(project);
 	const json = JSON.stringify(project);
-	const saved = file === undefined ? {} : await save(dir, file, 'json', json);
+	const saved = file === undefined ? {} : await save(dir, file, 'json', json, signal);
 	return { ...plan, ...saved, project, link: link(json) };
 }
 
@@ -47,20 +47,21 @@ async function cad(dir: string, input: z.infer<typeof inputs>, format: Job['form
 	const stop = () => { void worker.terminate(); };
 	signal?.addEventListener('abort', stop, { once: true });
 	const timer = setTimeout(stop, 120000);
+	let result: Result;
 	try {
-		const result = await new Promise<Result>((resolve, reject) => {
+		result = await new Promise<Result>((resolve, reject) => {
 			worker.once('message', resolve);
 			worker.once('error', reject);
 			worker.once('exit', () => reject(new Error('CAD worker exited without a result or exceeded 120 seconds')));
 		});
-		signal?.throwIfAborted();
-		if ('estimate' in result) return { ...plan, ...result.estimate };
-		return { ...plan, ...await save(dir, file!, result.extension, result.data) };
 	} finally {
 		clearTimeout(timer);
 		signal?.removeEventListener('abort', stop);
 		await worker.terminate();
 	}
+	signal?.throwIfAborted();
+	if ('estimate' in result) return { ...plan, ...result.estimate };
+	return { ...plan, ...await save(dir, file!, result.extension, result.data, signal) };
 }
 
 function command<S extends z.ZodObject>(description: string, schema: S,

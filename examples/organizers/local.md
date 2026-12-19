@@ -49,7 +49,10 @@ requires `--dir`. The CLI defaults to the current directory.
 ```
 
 Call tools sequentially. For large STEP builds, allow at least 130 seconds
-in the client. MCP cancellation during a build stops the worker before saving.
+in the client. Cancellation during a build stops the worker. Outputs are
+staged privately in the chosen directory. Cancellation before publication
+discards the staged data. Publishing requires local filesystem hard links
+and never replaces an existing path.
 The tool name and arguments are the CLI command and
 JSON object. MCP returns the same JSON as structured content and text.
 A tool failure sets `isError` and `ok: false`. Look for `error.code`,

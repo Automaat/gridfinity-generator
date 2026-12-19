@@ -1,5 +1,6 @@
-import { constants } from 'node:fs';
-import { lstat, open, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { constants, linkSync, unlinkSync } from 'node:fs';
+import { lstat, open } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseProject } from '../lib/organizer/project.ts';
 
@@ -42,9 +43,23 @@ export async function checkOutput(dir: string, file: string, extension: string) 
 	throw Object.assign(new Error('Output already exists'), { code: 'EEXIST' });
 }
 
-export async function save(dir: string, file: string, extension: string, bytes: Uint8Array | string) {
-	await writeFile(path(dir, file, [extension]), bytes, { flag: 'wx', mode: 0o600 });
-	return { output: file, bytes: Buffer.byteLength(bytes) };
+export async function save(dir: string, file: string, extension: string, bytes: Uint8Array | string, signal?: AbortSignal) {
+	const destination = path(dir, file, [extension]);
+	const staging = join(dir, '.organizer-' + randomUUID());
+	const handle = await open(staging, 'wx', 0o600);
+	try {
+		try {
+			await handle.writeFile(bytes, { signal });
+		} finally {
+			await handle.close();
+		}
+		// Publish exclusively and return to MCP without yielding to another cancellation.
+		signal?.throwIfAborted();
+		linkSync(staging, destination);
+		return { output: file, bytes: Buffer.byteLength(bytes) };
+	} finally {
+		unlinkSync(staging);
+	}
 }
 
 export function link(json: string) {
