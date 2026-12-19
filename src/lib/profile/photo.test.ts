@@ -13,6 +13,17 @@ function fixture(width: number, height: number, pixel: (x: number, y: number) =>
 }
 
 describe('photo capture', () => {
+	it('keeps a large grey body around a darker label', () => {
+		const image = fixture(840, 1188, (x, y) => {
+			if (x >= 380 && x < 460 && y >= 550 && y < 630) return 20;
+			if (x >= 120 && x < 720 && y >= 134 && y < 1054) return 170;
+			return 245;
+		});
+		const outlines = measure(trace(image), 0.25);
+		expect(outlines).toHaveLength(1);
+		expect(bounds(outlines)).toMatchObject({ width: 150, height: 230 });
+	});
+
 	it.each([0, 6, 8])('keeps a small object separate from ±%i levels of paper noise', noise => {
 		let seed = 12345;
 		const image = fixture(420, 594, (x, y) => {

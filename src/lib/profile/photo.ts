@@ -184,15 +184,31 @@ function outline(mask: Uint8Array, width: number, start: number) {
 	return ring;
 }
 
+// Local variation excludes the contrast between broad regions of solid colour.
+// Sample a few pixels apart because rectification can repeat source pixels.
+function noiseFloor(values: Uint8Array, width: number) {
+	const differences = new Uint32Array(256);
+	let samples = 0;
+	for (let i = 3; i < values.length; i++) {
+		if (i % width < 3) continue;
+		const delta = Math.abs(values[i]! - values[i - 3]!);
+		differences[delta] = differences[delta]! + 1;
+		samples++;
+	}
+	let remaining = samples * 0.75;
+	for (let delta = 0; delta < differences.length; delta++) {
+		remaining -= differences[delta]!;
+		if (remaining <= 0) return 2.5 * delta;
+	}
+	return 0;
+}
+
 /** Trace outer silhouettes. A larger contrast cutoff excludes more shadow. */
 export function trace(image: Raster, contrast?: number, tolerance = 2.5): Ring[] {
 	const { values, percentile } = brightness(image);
 	const paper = percentile(0.9);
-	// Small objects can leave the 2nd percentile inside the paper's noise band.
-	// Estimate that band from the bright half and cap it below the dark tail.
-	const noise = Math.min(2.5 * (paper - percentile(0.5)), 0.75 * (paper - percentile(0.001)));
-	const cutoff = contrast ?? Math.max(8, noise, (paper - percentile(0.02)) * 0.48);
 	const { width, height } = image;
+	const cutoff = contrast ?? Math.max(8, noiseFloor(values, width), (paper - percentile(0.02)) * 0.48);
 	const mask = values.map(v => Number(paper - v >= cutoff));
 	const rings: Ring[] = [];
 	components(mask, width, pixels => {
