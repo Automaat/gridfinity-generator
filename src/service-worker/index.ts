@@ -1,6 +1,6 @@
-/// <reference types="@sveltejs/kit" />
 import { version } from '$app/env';
-import { immutable, assets } from '$app/manifest';
+import { assets, immutable } from '$app/manifest';
+import { self as sw } from '$app/service-worker';
 
 // SvelteKit auto-registers this worker in production builds. Strategy:
 // - App shell (hashed JS/CSS + static files) is precached on install so repeat
@@ -11,8 +11,6 @@ import { immutable, assets } from '$app/manifest';
 //   content-hashed, an unchanged engine keeps its URL across deploys and is
 //   served from cache — no repeat download.
 
-const sw = self as unknown as ServiceWorkerGlobalScope;
-
 const APP_CACHE = `app-${version}`;
 const WASM_CACHE = 'opencascade-wasm';
 
@@ -20,9 +18,7 @@ const WASM_CACHE = 'opencascade-wasm';
 // fetchable assets — requesting them 404s on Cloudflare Pages / Netlify.
 const NON_SERVED = new Set(['/_headers', '/_redirects']);
 
-// Precache the app shell. The WASM is not part of `build`/`files` (it is a
-// worker asset), so the `.wasm` filter is belt-and-suspenders; the real reason
-// it stays out of the precache is that it is cached lazily on first fetch.
+// Cache the CAD engine lazily, even if it appears in the manifest.
 const APP_ASSETS = [...immutable, ...assets].map(({ path }) => `/${path}`).filter(
 	(path) => !path.endsWith('.wasm') && !NON_SERVED.has(path)
 );

@@ -1,0 +1,53 @@
+# Organizer projects v1
+
+- [Four portable drives](four-drives.json) uses one measured 115.3 × 80 × 12.6 mm object and a row of four long-edge placements.
+- [Mixed drives and cable](mixed.json) uses one pocket support for an HDD, an SSD and a coiled cable.
+- [Stepped pliers](stepped-pliers.json) uses a polygon and a circular pivot at four section heights.
+
+The [JSON Schema](../../static/organizer-v1.schema.json) is served at
+`/organizer-v1.schema.json`. Regenerate it with `node scripts/organizer-schema.mjs`.
+It describes the file structure. Validate the reference graph, ring geometry
+and aggregate limits with [the shared runtime](../../src/lib/organizer/project.ts)
+before planning or exporting. Projects are independent of legacy `BinParams`
+and bin query strings.
+
+## Read and edit
+
+Run this from the repository root with Node 24 and dependencies installed.
+
+```js
+import { readFileSync } from 'node:fs';
+import { parseProject, validateProject } from './src/lib/organizer/project.ts';
+
+const project = parseProject(readFileSync('examples/organizers/four-drives.json', 'utf8'));
+project.placements[0].rotation = 90;
+const result = validateProject(project);
+if (result.success) console.log(JSON.stringify(result.data));
+else console.error(result.error.issues.map(({ path, message }) => [path.join('.'), message]));
+```
+
+In the app, import the same functions from `$lib/organizer/project` and pass
+`await file.text()` to `parseProject`. It throws for invalid JSON, a file over
+1 MiB or an invalid project. `validateProject` accepts decoded JSON and returns
+a result without changing the input. Paths use zero-based array indices.
+Neither entry point loads a CAD engine or sends data over the network.
+
+## Coordinate system
+
+- Use millimetres, degrees and a right-handed frame. The bin footprint is centered on [0, 0]. X runs right, Y toward the back and Z up from the print bed.
+- `bin.grid` is [X, Y] in 42 mm units or `"auto"`. `heightUnits` counts 7 mm units before the lip. Wall and floor thicknesses are in mm. Printer bed capacity and drawer interior are [width, depth, height].
+- Each array has its own ID namespace. Forward references are allowed. The physical object has a measured local `size` [X, Y, Z], centered in XY with its underside at Z = 0. Connector keep-outs are axis-aligned boxes in that local frame, specified by center and full size.
+- A placement references an object and a support. Rotate from flat onto the long or short bottom edge, or tilt around the given local axis using the right-hand rule. For a square, the long edge runs along X. Apply `rotation` about world +Z counterclockwise as seen from above. Center the projected bounding box at `position`. Copy number i is at position + i × step, starting at i = 0. The step is in world XY.
+- `insertion` is a nonzero direction in world XYZ pointing into the holder. `clearance` and `grip` are per-side allowances along the placed axes in world XYZ. `pocketDepth` runs down from the support rim. Support points are in object-local XYZ. A support can be shared across placements.
+- Validation checks the design description. Layout and CAD consumers must check fit, removal paths, collisions, printable walls and solid feasibility.
+
+## Profiles
+
+Primitives are centered at [0, 0] unless `center` is supplied. Width and depth
+are full X and Y spans. A hexagon has a vertex at +X and uses circumradius.
+A slot runs along X with total length including both round ends.
+
+- A polygon uses an outer ring followed by holes. Each ring contains [x, y] points in mm. Closure is implicit. Omit the repeated starting point. Winding is free. Rings must be simple, with disjoint holes strictly inside the outer ring.
+- Boolean inputs are planar profile IDs in one shared frame. Subtraction removes subsequent inputs from the first. A positive offset grows the outline. A negative offset shrinks it.
+- A planar object profile spans the object's full thickness. Extrusion starts at Z = 0. Sections and lofts reference planar profiles at strictly increasing local Z heights. For steps, each profile holds until the next level, with the last level marking the top. A loft interpolates between successive levels.
+- The runtime caps profiles and placed instances at 256 each, boolean operands at 16, section levels and rings at 32 each, vertices at 2,048 per ring and 8,192 per project, and expansion at 4,096 nodes per profile. Decoded trees are limited to 50,000 values and 16 levels of nesting. Operations are data only.
