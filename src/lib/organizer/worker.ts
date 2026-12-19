@@ -1,13 +1,13 @@
 import manifoldModule from 'manifold-3d';
 import wasm from 'manifold-3d/manifold.wasm?url';
 import { setBinManifold } from '../cad/manifold-bin';
-import { couponSTL, organizerSTEP, organizerSTL, previewOrganizer } from '../cad/organizer-export';
+import { couponSTL, organizer3MF, organizerSTEP, organizerSTL, previewOrganizer } from '../cad/organizer-export';
 import { optimizeProject, type Objective } from './optimize';
 import type { Project } from './project';
 
 export type Preview = ReturnType<typeof previewOrganizer>;
 export type Job = { project: Project } & (
-	{ kind: 'preview' | 'stl' | 'step' } | { kind: 'coupon'; placement: string }
+	{ kind: 'preview' | 'stl' | 'step' | '3mf' } | { kind: 'coupon'; placement: string }
 	| { kind: 'optimize'; objective: Objective; locked: string[] }
 );
 export type Reply = { preview: Preview } | { error: string } | { filename: string; blob: Blob }
@@ -33,7 +33,7 @@ self.addEventListener('message', async ({ data }: MessageEvent<Job>) => {
 			const { init } = await import('../cad/occt');
 			await init();
 			self.postMessage(await organizerSTEP(project));
-		} else self.postMessage(await organizerSTL(project));
+		} else self.postMessage(await (kind === '3mf' ? organizer3MF(project) : organizerSTL(project)));
 	} catch (error) {
 		self.postMessage({ error: String(error).slice(0, 300) });
 	}

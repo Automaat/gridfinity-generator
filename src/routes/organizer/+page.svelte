@@ -10,6 +10,7 @@
 	import { estimateVolume } from '$lib/utils/print-estimate';
 	import { download } from '$lib/profile/files';
 	import drives from '../../../examples/organizers/four-drives.json?raw';
+	import upright from '../../../examples/organizers/upright-drives.json?raw';
 	import mixed from '../../../examples/organizers/mixed.json?raw';
 	import pliers from '../../../examples/organizers/stepped-pliers.json?raw';
 	import Board from './Board.svelte';
@@ -78,7 +79,7 @@
 		error = '';
 		busy = job.kind;
 		const task = new Worker(new URL('../../lib/organizer/worker.ts', import.meta.url), { type: 'module' });
-		if (job.kind === 'step' || job.kind === 'stl' || job.kind === 'coupon') cancelled = '';
+		if (job.kind !== 'preview' && job.kind !== 'optimize') cancelled = '';
 		worker = task;
 		function failed(detail = '') {
 			if (worker !== task) return;
@@ -117,7 +118,7 @@
 		if (!fromLink && location.hash.startsWith('#project=')) {
 			window.history.replaceState(window.history.state,'',location.pathname + location.search);
 		}
-		if (busy === 'step' || busy === 'stl' || busy === 'coupon') cancelled = busy.toUpperCase();
+		if (busy && busy !== 'preview' && busy !== 'optimize') cancelled = busy.toUpperCase();
 		stop();
 		if (remember) history = [...history.slice(-39),{ project, index }];
 		project = validated;
@@ -243,6 +244,7 @@
 				<option disabled selected>{pl ? 'Projekty startowe' : 'Starter projects'}</option>
 				<option value="new">{pl ? 'Nowy projekt' : 'New project'}</option>
 				<option value={drives}>{pl ? 'Cztery dyski' : 'Four drives'}</option>
+				<option value={upright}>{pl ? 'Cztery dyski pionowo' : 'Four upright drives'}</option>
 				<option value={mixed}>{pl ? 'Dyski i przewód' : 'Mixed items'}</option>
 				<option value={pliers}>{pl ? 'Szczypce' : 'Stepped pliers'}</option>
 			</select>
@@ -261,6 +263,9 @@
 							<button onclick={rotate}>↻ 90°</button>
 							<span class="text-xs text-zinc-400">{pl ? 'Przeciągnij przedmiot · kreski pokazują luz' : 'Drag to move · dashes show reserved space'}</span>
 						{/if}
+						<label><input type="checkbox" checked={project.bin.solidFill ?? false}
+							onchange={e => edit(({p}) => p.bin.solidFill = e.currentTarget.checked)}/>
+							{pl ? 'Pełny korpus' : 'Solid body'}</label>
 						<strong class="ml-auto">{plan.grid.join(' × ')} U</strong>
 					</div>
 					<div class="h-[clamp(17rem,45vh,38rem)]">
@@ -274,7 +279,11 @@
 					<div class="row border-t border-zinc-800 p-3 text-xs tabular-nums">
 						<strong>{plan.binSize.map(n => +n.toFixed(2)).join(' × ')} mm</strong>
 						<span>{pl ? 'Z przedmiotami' : 'Loaded'} · {+plan.occupiedHeight.toFixed(1)} mm</span>
-						<span class="ml-auto">≈ {estimate.filamentGrams} g PLA · {estimate.printTimeMinutes} min</span>
+						{#if project.bin.solidFill}
+							<span class="ml-auto">{pl ? 'Bryła' : 'Solid volume'} ≈ {estimate.volumeCm3.toFixed(1)} cm³</span>
+						{:else}
+							<span class="ml-auto">≈ {estimate.filamentGrams} g PLA · {estimate.printTimeMinutes} min</span>
+						{/if}
 					</div>
 				</div>
 				<div class="row my-3" role="status">
@@ -299,6 +308,36 @@
 							{kind.toUpperCase()}{project.supports.some(s => s.kind === 'insert') ? ' ZIP' : ''}
 						</button>
 					{/each}
+				</div>
+				<div class="row mb-3 rounded-xl border border-zinc-800 p-3">
+					<div class="text-xs leading-relaxed text-zinc-400">
+						<div class="row mb-1">
+							<strong class="text-zinc-200">Bambu Studio · X2D · 0.4 mm · PLA Basic</strong>
+							<select aria-label={pl ? 'Profil Bambu' : 'Bambu profile'} value={project.printer.bambuProfile ?? 'balanced'}
+								onchange={e => edit(({p}) => p.printer.bambuProfile = e.currentTarget.value === 'fast' ? 'fast' : 'balanced')}>
+								<option value="fast">{pl ? 'Szybki' : 'Fast'}</option>
+								<option value="balanced">{pl ? 'Zrównoważony' : 'Balanced'}</option>
+							</select>
+						</div>
+						{#if project.printer.bambuProfile === 'fast'}
+							{pl ? 'Warstwa 0,24 mm · 2 obrysy · Adaptive Cubic 8% · góra/dół 4/4' :
+								'0.24 mm layers · 2 walls · 8% Adaptive Cubic · 4 top / 4 bottom'}
+						{:else}
+							{pl ? 'Warstwa 0,2 mm · 3 obrysy · gyroid 12% · góra/dół 5/4' :
+								'0.2 mm layers · 3 walls · 12% gyroid · 5 top / 4 bottom'}
+						{/if}
+						{#if project.bin.solidFill}
+							<br/>{pl ? 'Pełny korpus wypełnia przestrzeń między gniazdami. Gęstość ustawiasz w slicerze.' :
+								'Solid body fills the gaps between seats. Adjust infill density in the slicer.'}
+						{/if}
+						{#if project.printer.nozzle !== 0.4}
+							<br/>{pl ? 'Ten profil wymaga dyszy 0,4 mm.' : 'This profile requires a 0.4 mm nozzle.'}
+						{/if}
+					</div>
+					<button class="primary ml-auto" disabled={!ready || !!busy || project.printer.nozzle !== 0.4}
+						onclick={() => run({ project, kind: '3mf' })}>
+						Bambu 3MF{project.supports.some(s => s.kind === 'insert') ? ' ZIP' : ''}
+					</button>
 				</div>
 				{#if cancelled}
 					<p role="alert">{pl ? 'Zmiana projektu anulowała eksport ' + cancelled + '. Uruchom eksport ponownie.' :

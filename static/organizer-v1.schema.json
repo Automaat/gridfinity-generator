@@ -78,6 +78,9 @@
         },
         "floor": {
           "$ref": "#/$defs/__schema5"
+        },
+        "solidFill": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -100,6 +103,13 @@
         },
         "minWall": {
           "$ref": "#/$defs/__schema5"
+        },
+        "bambuProfile": {
+          "type": "string",
+          "enum": [
+            "balanced",
+            "fast"
+          ]
         },
         "compensation": {
           "type": "object",

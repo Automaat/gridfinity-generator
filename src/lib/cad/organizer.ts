@@ -217,14 +217,18 @@ export function buildOrganizer<T>(project: Project, options: OrganizerOptions, k
 			cuts.push(...tools);
 		}
 		let bin = kernel.shell(shell, project.bin.floor);
-		if (stocks.length) {
-			const combined = CrossSection.union(stocks);
+		if (project.bin.solidFill || stocks.length) {
 			const available = CrossSection.difference([cavity, ...pointChannels]);
-			const clipped = combined.intersect(available);
-			available.delete();
+			let clipped = available;
+			if (!project.bin.solidFill) {
+				const combined = CrossSection.union(stocks);
+				clipped = combined.intersect(available);
+				combined.delete();
+				available.delete();
+			}
 			const footprint = clipped.simplify(1e-6);
 			const blank = kernel.prism(footprint, floorZ, rimZ);
-			for (const section of [combined, clipped, footprint]) section.delete();
+			for (const section of [clipped, footprint]) section.delete();
 			bin = kernel.fuse(bin, cuts.reduce(kernel.cut, blank));
 		}
 		return { bin: posts.reduce(kernel.fuse, bin), inserts };

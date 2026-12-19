@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
+import { unzipSync } from 'fflate';
 import init from 'manifold-3d';
 import { manifoldToStlBytes } from '../src/lib/cad/mesh-util';
 import { parseProject } from '../src/lib/organizer/project';
@@ -48,6 +49,28 @@ test.beforeEach(async ({ page }) => {
 	await page.addInitScript(() => localStorage.setItem('gridfinity-language','en'));
 	await page.goto('/organizer');
 	await expect(page.getByRole('heading', { name: 'Object organizer' })).toBeVisible();
+});
+
+test('edits independent drive slots and exports the solid organizer to Bambu Studio', async ({ page }) => {
+	await page.getByLabel('Examples').selectOption({ label: 'Four upright drives' });
+	const fill = page.getByLabel('Solid body');
+	await expect(fill).toBeChecked();
+	await fill.uncheck();
+	expect(parseProject((await save(page)).toString()).bin.solidFill).toBe(false);
+	await fill.check();
+	await page.getByLabel('Name',{exact:true}).fill('First drive');
+	await page.getByLabel('Name',{exact:true}).blur();
+	const p = parseProject((await save(page)).toString());
+	expect(p.objects.map(o => o.name).slice(0,2)).toEqual(['First drive','Samsung T7 #2']);
+	expect(p.bin.solidFill).toBe(true);
+	expect(p.printer.bambuProfile).toBe('fast');
+	const files = unzipSync(await save(page,'Bambu 3MF'));
+	expect(JSON.parse(Buffer.from(files['Metadata/project_settings.config']!).toString())).toMatchObject({
+		print_settings_id: '0.24mm Standard @BBL X2D', wall_loops: '2', layer_height: '0.24',
+		sparse_infill_pattern: 'adaptivecubic', sparse_infill_density: '8%'
+	});
+	await page.getByLabel('Bambu profile').selectOption('balanced');
+	expect(parseProject((await save(page)).toString()).printer.bambuProfile).toBe('balanced');
 });
 
 test('round trips editable agent files and UTF-8 links, rejects invalid imports without replacing edits', async ({ page }) => {

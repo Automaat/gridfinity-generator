@@ -10,7 +10,7 @@ import { setBinManifold } from './manifold-bin.ts';
 import { manifoldToStlBlob } from './mesh-util.ts';
 import { readStl } from './profiles/stl.ts';
 import { buildOrganizerManifold, buildObjectOverlays } from './organizer-manifold.ts';
-import { organizerSTEP, organizerSTL, previewOrganizer } from './organizer-export.ts';
+import { organizer3MF, organizerSTEP, organizerSTL, previewOrganizer } from './organizer-export.ts';
 import { buildOrganizerOCCT } from './organizer-occt.ts';
 import { buildCoupon } from './organizer-coupon.ts';
 
@@ -90,6 +90,36 @@ function single() {
 	p.placements = [{ ...p.placements[0]!, object: 'tool', position: [0, 0], pocketDepth: 10 }];
 	return p;
 }
+
+it('limits Bambu exports to the target nozzle and build volume', async () => {
+	const p = single();
+	p.printer.nozzle = 0.6;
+	expect(() => organizer3MF(p)).toThrow(/nozzle/);
+	p.printer.nozzle = 0.4;
+	p.printer.bed = [350,350,350];
+	p.bin.grid = [7,1];
+	await expect(organizer3MF(p)).rejects.toThrow(/build volume/);
+});
+
+it('fills unused space up to the rim while preserving four independent seats', async () => {
+	const p = example('upright-drives');
+	expect(new Set(p.placements.map(v => v.object)).size).toBe(4);
+	const { items, rimZ } = planProject(p);
+	const { bin } = buildOrganizerManifold(p);
+	const overlays = buildObjectOverlays(p);
+	expect(overlays).toHaveLength(4);
+	for (const [i, item] of items.entries()) {
+		const y = item.position[1];
+		expect(material(bin, 0, y, rimZ - 34.9)).toBe(false);
+		expect(material(bin, 0, y, rimZ - 35.1)).toBe(true);
+		expect(bin.intersect(overlays[i]!.solid).volume()).toBeCloseTo(0);
+	}
+	expect(material(bin, 36, -34, rimZ - 1)).toBe(true);
+	expect(material(bin, 0, -26, rimZ - 1)).toBe(true);
+	await roundTrip(bin, buildOrganizerOCCT(p).bin);
+	p.bin.solidFill = false;
+	expect(material(buildOrganizerManifold(p).bin, 36, -34, rimZ - 1)).toBe(false);
+}, 60000);
 
 it('matches a compensated, rotated pocket in the coupon, planner and both bin kernels', async () => {
 	const p = single();
@@ -298,7 +328,7 @@ it('exports only the shell and loose insert as separate printable files', async 
 	const preview = previewOrganizer(p);
 	expect(preview.inserts[0]!.id).toBe('slot-0:0');
 	expect(preview.objects[0]!.mesh.vertices.length).toBeGreaterThan(0);
-	for (const [exporter, extension] of [[organizerSTL, 'stl'], [organizerSTEP, 'step']] as const) {
+	for (const [exporter, extension] of [[organizerSTL, 'stl'], [organizerSTEP, 'step'], [organizer3MF, '3mf']] as const) {
 		const { filename, blob } = await exporter(p);
 		expect(filename).toBe('organizer.zip');
 		const files = unzipSync(new Uint8Array(await blob.arrayBuffer()));

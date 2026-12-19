@@ -1,6 +1,6 @@
 ---
 name: gridfinity
-description: Design and revise Gridfinity organizers for measured objects, calibrated photos and irregular tools using the local Gridfinity Generator CLI or stdio MCP. Check fit and produce editable v1 projects, previews and printable STL or STEP files.
+description: Design and revise Gridfinity organizers for measured objects, calibrated photos and irregular tools using the local Gridfinity Generator CLI or stdio MCP. Check fit and produce editable v1 projects, previews and printable STL, STEP or Bambu 3MF files.
 ---
 
 # Gridfinity organizers
@@ -9,7 +9,8 @@ Use the configured Gridfinity MCP tools or run `node src/local/main.ts COMMAND -
 
 - Establish measured XYZ dimensions in mm, quantity, orientation, removal direction, connector space, drawer interior and printer bed. Identify assumptions in the result. Keep the physical objects separate from their supports.
 - Start from the closest sample or `open` a supplied file or relative editor link. Send a complete v1 `project` to `design`. Use `add_object` to append an object and placement. Preserve stable IDs and measurements during corrections.
-- For four drives, use the repeated row in `four-drives.json`. Compare long-edge with short-edge rotated 90°. Check occupied height including connectors. For mixed drives and cable use `mixed.json` and preserve finger space. For irregular tools use `stepped-pliers.json` or `trace` a calibrated local photo. Confirm profile dimensions and measured thickness. Keep traced silhouettes as separate profiles.
+- For independently editable drives, use `upright-drives.json` with separate objects, profiles and placements. Set `bin.solidFill` for one continuous body around the seats. For Bambu X2D with a 0.4 mm nozzle and PLA Basic, set `printer.bambuProfile` to `fast` or `balanced`, export `format: "3mf"` and check the sliced preview. The CLI estimate assumes solid plastic.
+- For four identical drives, use the repeated row in `four-drives.json`. Compare long-edge with short-edge rotated 90°. Check occupied height including connectors. For mixed drives and cable use `mixed.json` and preserve finger space. For irregular tools use `stepped-pliers.json` or `trace` a calibrated local photo. Confirm profile dimensions and measured thickness. Keep traced silhouettes as separate profiles.
 - Give each photo a distinct `prefix` when tracing multiple tools for the same project.
 - For a CAD fixture, import STL or STEP in the editor, check units and projection, and open the saved v1 file. Confirm thickness and hidden features separately for photos and projections.
 - Offer a `coupon` with the selected placement ID and a new STL filename. For example, use `{"file":"four-drives.json","placement":"row","output":"slot.stl"}`. Keep XY orientation when slicing. A rim outline or short slot tests local fit only. Report software checks separately from physical prints.

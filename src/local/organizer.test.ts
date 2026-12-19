@@ -185,6 +185,29 @@ describe.each(['cli', 'mcp'])('%s organizer', transport => {
 		for (const [i, mm] of (result.binSize as number[]).entries()) expect(max[i]! - min[i]!).toBeCloseTo(mm, 2);
 	}, 60000);
 
+	it('exports a Bambu project with one printable solid and sparse infill', async () => {
+		const project = await example('four-drives');
+		const args = { project, format: '3mf', output: 'rack.3mf' };
+		await call('export', args);
+		const files = unzipSync(await readFile(join(dir, args.output)));
+		const xml = Buffer.from(files['3D/3dmodel.model']!).toString();
+		expect(xml.match(/<mesh>/g)).toHaveLength(1);
+		expect(xml).toContain('unit="millimeter"');
+		expect(xml).toContain('<triangle ');
+		expect(JSON.parse(Buffer.from(files['Metadata/project_settings.config']!).toString())).toMatchObject({
+			printer_settings_id: 'Bambu Lab X2D 0.4 nozzle', wall_loops: '3', sparse_infill_pattern: 'gyroid',
+			sparse_infill_density: '12%', top_shell_layers: '5', bottom_shell_layers: '4'
+		});
+		expect(Object.keys(files).some(key => key.includes('gcode'))).toBe(false);
+		const fast = await example('upright-drives');
+		await call('export', { project: fast, format: '3mf', output: 'fast.3mf' });
+		const parts = unzipSync(await readFile(join(dir, 'fast.3mf')));
+		expect(JSON.parse(Buffer.from(parts['Metadata/project_settings.config']!).toString())).toMatchObject({
+			wall_loops: '2', layer_height: '0.24', sparse_infill_pattern: 'adaptivecubic', sparse_infill_density: '8%',
+			top_shell_layers: '4', bottom_shell_layers: '4'
+		});
+	});
+
 	it('exports a STEP solid without mixing kernel logs into the protocol', async () => {
 		const project = await example('stepped-pliers');
 		await call('export', { project, format: 'step', output: 'tool.step' });

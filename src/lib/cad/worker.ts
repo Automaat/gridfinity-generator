@@ -30,7 +30,7 @@ async function init() {
 const ready = init();
 
 export type WorkerRequest =
-	| { type: 'buildOrganizer' | 'exportOrganizerSTL' | 'exportOrganizerSTEP'; project: Project; options?: OrganizerOptions }
+	| { type: 'buildOrganizer' | 'exportOrganizer3MF' | 'exportOrganizerSTL' | 'exportOrganizerSTEP'; project: Project; options?: OrganizerOptions }
 	| { type: 'build'; params: BinParams }
 	| { type: 'exportSTEP'; params: BinParams }
 	| { type: 'exportSTL'; params: BinParams }
@@ -52,6 +52,7 @@ export type WorkerResponse =
 		}
 	| { type: 'exportSTEP'; blob: Blob; filename: string }
 	| { type: 'exportSTL'; blob: Blob; filename: string }
+	| { type: 'export3MF'; blob: Blob; filename: string }
 	| { type: 'error'; code: WorkerErrorCode; message: string; requestType: WorkerRequest['type'] }
 	| { type: 'ready' };
 
@@ -71,12 +72,15 @@ self.addEventListener('message', async (e: MessageEvent<WorkerRequest>) => {
 			const { validateProject } = await import('../organizer/project');
 			const result = validateProject(msg.project);
 			if (!result.success) throw new InvalidParamsError(result.error.message);
-			const { previewOrganizer, organizerSTL, organizerSTEP } = await import('./organizer-export');
+			const { previewOrganizer, organizer3MF, organizerSTL, organizerSTEP } = await import('./organizer-export');
 			if (msg.type === 'buildOrganizer') {
 				const preview = previewOrganizer(result.data, msg.options);
 				const meshes = [preview.bin, ...preview.inserts.map(p => p.mesh), ...preview.objects.map(p => p.mesh)];
 				const transfer = meshes.flatMap(mesh => Object.values(mesh).map(array => array.buffer));
 				self.postMessage({ type: 'organizer', ...preview } satisfies WorkerResponse, { transfer });
+			} else if (msg.type === 'exportOrganizer3MF') {
+				const file = await organizer3MF(result.data, msg.options);
+				self.postMessage({ type: 'export3MF', ...file } satisfies WorkerResponse);
 			} else if (msg.type === 'exportOrganizerSTL') {
 				const file = await organizerSTL(result.data, msg.options);
 				self.postMessage({ type: 'exportSTL', ...file } satisfies WorkerResponse);

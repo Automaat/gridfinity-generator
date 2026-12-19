@@ -118,8 +118,8 @@ const commands = {
 			project.printer.compensation = { ...project.printer.compensation, ...input.compensation };
 			return editable(dir, parseProject(JSON.stringify(project)), input.output, signal);
 		}),
-	export: command('Export printable solids only. Use .zip for designs with loose inserts.',
-		inputs.extend({ output, format: z.enum(['stl', 'step']) }),
+	export: command('Export printable solids only. 3MF targets Bambu X2D, 0.4 mm, PLA Basic. Use .zip for designs with loose inserts.',
+		inputs.extend({ output, format: z.enum(['stl', 'step', '3mf']) }),
 		(dir, input, signal) => cad(dir, input, input.format, signal, input.output))
 };
 
