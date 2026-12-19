@@ -57,7 +57,7 @@ function expandItems(project: Project, rimZ: number, top: number) {
 				name: k.name, bounds: projectBox(transform, k.center, k.size)
 			}));
 			const occupiedTop = Math.max(bounds.max[2], ...keepOuts.map(k => k.bounds.max[2]));
-			const core = placed.aligned && local.core ? projectBounds(transform, local.core) : undefined;
+			const cores = placed.aligned ? local.cores.map(b => projectBounds(transform, b)) : [];
 			const clearance = expand(bounds, p.clearance);
 			const grip = expand(clearance, p.grip);
 			const path = slope ?? [0, 0];
@@ -68,7 +68,7 @@ function expandItems(project: Project, rimZ: number, top: number) {
 			const envelope = keepOuts.reduce((b, k) => union(b, sweep(k.bounds, path, top)), access);
 			return {
 				id: p.id + ':' + copy, placement: p.id, copy, position, object: p.object, support: p.support,
-				profile: object.profile, ...placed, points, keepOuts, occupiedTop, core, clearance, grip, slope, channel, passage,
+				profile: object.profile, ...placed, points, keepOuts, occupiedTop, cores, clearance, grip, slope, channel, passage,
 				envelope, localBounds: local.bounds, exact: placed.aligned && local.solidBox, oversized: local.oversized
 			};
 		});
@@ -115,7 +115,7 @@ type Report = (code: Code, remedy: string, items: PlannedItem[], uncertain?: boo
 function checkPair(a: PlannedItem, b: PlannedItem, minWall: number, report: Report) {
 	const uncertain = !a.exact || !b.exact;
 	if (intersects(a.bounds, b.bounds)) {
-		const proven = a.core && b.core && intersects(a.core, b.core);
+		const proven = a.cores.some(left => b.cores.some(right => intersects(left, right)));
 		report('collision', 'Separate the objects or change their orientation.', [a, b], uncertain && !proven);
 	}
 	const gap = xy.map(i => Math.max(0, a.channel.min[i] - b.channel.max[i], b.channel.min[i] - a.channel.max[i]));
@@ -137,6 +137,11 @@ function checkPath(a: PlannedItem, b: PlannedItem, report: Report) {
 	} else if (hits(a.grip, b.bounds)) {
 		report('grip', 'Reserve finger space next to the object throughout removal.', [a, b], uncertain);
 	}
+	const clash = a.keepOuts.find(left => b.keepOuts.some(right => hits(left.bounds, right.bounds)));
+	if (clash) {
+		report('keep-out', 'Separate the connector paths around ' + clash.name + '.', [a, b], !a.aligned || !b.aligned);
+		return;
+	}
 	const connector = a.keepOuts.find(k => hits(k.bounds, b.clearance)) ??
 		b.keepOuts.find(k => hits(a.grip, k.bounds));
 	if (connector) {
@@ -155,7 +160,7 @@ export function planProject(project: Project) {
 	const inset = Math.max(bin.wall, bin.lip ? LIP_OFFSET_BOTTOM : 0);
 	const radius = innerFillet(inset);
 	const items = expandItems(project, rimZ, top);
-	const grid = bin.grid === 'auto' ? autoGrid(items, inset, radius) : bin.grid;
+	const grid: Point = bin.grid === 'auto' ? autoGrid(items, inset, radius) : [...bin.grid];
 	const binSize: Vector = [bodySize(grid[0]), bodySize(grid[1]), top];
 	const opening: Point = [binSize[0] - 2 * inset, binSize[1] - 2 * inset];
 	const occupiedHeight = Math.max(top, ...items.map(i => i.occupiedTop));
@@ -195,7 +200,7 @@ export function planProject(project: Project) {
 		if (!inside(item.passage, opening, radius)) {
 			const outside = xy.some(i => item.bounds.min[i] > opening[i] / 2 ||
 				item.bounds.max[i] < -opening[i] / 2);
-			const straightWall = item.core && !item.oversized && xy.some(i =>
+			const straightWall = item.cores.length > 0 && !item.oversized && xy.some(i =>
 				reach(item.clearance, i) > opening[i] / 2 + epsilon);
 			report('opening', 'Increase the grid or move the withdrawal path inward from the rim.', affected,
 				!outside && !straightWall && (!item.exact || !!item.slope?.some(n => n !== 0)));

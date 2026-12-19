@@ -23,6 +23,14 @@ function block() {
 }
 
 describe('organizer plan', () => {
+	it('keeps edits to a returned fixed grid independent from the project', () => {
+		const project = example(mixed);
+		const plan = planProject(project);
+		plan.grid[0] = 9;
+		expect(project.bin.grid).toEqual([5, 5]);
+		expect(planProject(project).grid).toEqual([5, 5]);
+	});
+
 	it('seats four long-edge drives under the lip and clears a 105 mm drawer', () => {
 		const project = example();
 		const plan = planProject(project);
@@ -177,6 +185,42 @@ describe('organizer plan', () => {
 		expect(planProject(project).fit).toBe('fits');
 		row.insertion = [1, 0, 0];
 		expect(planProject(project).fit).toBe('blocked');
+	});
+
+	it('checks connectors against each other while seated and during withdrawal', () => {
+		const project = block();
+		project.bin.grid = [2, 1];
+		const first = project.objects[0]!;
+		const second = { ...first, id: 'other' };
+		project.objects.push(second);
+		const row = project.placements[0]!;
+		row.position = [-15, 0];
+		project.placements.push({ ...row, id: 'next', object: second.id, position: [15, 0], rotation: 180 });
+		for (const [a, b, height] of [[15, 15, 4], [14, 18, 2]] as const) {
+			first.keepOuts = [{ name: 'USB-A', center: [12, 0, a], size: [10, 4, height] }];
+			second.keepOuts = [{ name: 'USB-B', center: [12, 0, b], size: [10, 4, height] }];
+			expect(planProject(project).diagnostics).toContainEqual(expect.objectContaining({
+				code: 'keep-out', severity: 'error', instances: ['row:0', 'next:0']
+			}));
+		}
+	});
+
+	it('distinguishes overlapping straight sides from empty rounded corners', () => {
+		const project = example();
+		const row = project.placements[0]!;
+		row.pose = { kind: 'flat' };
+		row.pocketDepth = 7;
+		row.quantity = 2;
+		row.position = [0, -35];
+		row.grip = [0, 0, 0];
+		row.step = [0, 70];
+		expect(planProject(project).diagnostics).toContainEqual(
+			expect.objectContaining({ code: 'collision', severity: 'error' })
+		);
+		row.step = [115, 79];
+		expect(planProject(project).diagnostics).not.toContainEqual(
+			expect.objectContaining({ code: 'collision', severity: 'error' })
+		);
 	});
 
 	it('rejects buried items, unprintable walls, floor cuts and oversized bins', () => {

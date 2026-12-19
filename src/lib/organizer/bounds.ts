@@ -81,16 +81,22 @@ export function objectBounds(profiles: Profile[]) {
 		const bounds = union(measured, { min: outline.min, max: [outline.max[0], outline.max[1], height] });
 		const oversized = span(bounds).some((n, i) => n > object.size[i]! + epsilon);
 		// Inscribed boxes prove collisions without treating empty corners as material.
-		let core: Bounds | undefined;
+		const cores: Bounds[] = [];
 		if ('width' in profile || 'radius' in profile) {
 			const [w, d] = span(outline);
 			const scale = profile.kind === 'rectangle' ? 1 : profile.kind === 'hexagon' ? 0.5 : Math.SQRT1_2;
 			const [x, y] = profile.center ?? [0, 0];
-			core = box([x, y, height / 2], [w * scale, d * scale, height]);
+			const origin: Vector = [x, y, height / 2];
+			cores.push(box(origin, [w * scale, d * scale, height]));
+			if (profile.kind === 'roundedRectangle') {
+				const diameter = 2 * profile.radius;
+				if (w > diameter) cores.push(box(origin, [w - diameter, d, height]));
+				if (d > diameter) cores.push(box(origin, [w, d - diameter, height]));
+			}
 		}
 		const solidBox = profile.kind === 'rectangle' && !oversized &&
 			profile.width === object.size[0] && profile.depth === object.size[1];
-		return { bounds, oversized, solidBox, core };
+		return { bounds, oversized, solidBox, cores };
 	};
 }
 
