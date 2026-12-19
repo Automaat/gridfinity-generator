@@ -12,6 +12,7 @@ import { readStl } from './profiles/stl.ts';
 import { buildOrganizerManifold, buildObjectOverlays } from './organizer-manifold.ts';
 import { organizerSTEP, organizerSTL, previewOrganizer } from './organizer-export.ts';
 import { buildOrganizerOCCT } from './organizer-occt.ts';
+import { buildCoupon } from './organizer-coupon.ts';
 
 let M: ManifoldToplevel;
 beforeAll(async () => {
@@ -89,6 +90,59 @@ function single() {
 	p.placements = [{ ...p.placements[0]!, object: 'tool', position: [0, 0], pocketDepth: 10 }];
 	return p;
 }
+
+it('matches a compensated, rotated pocket in the coupon, planner and both bin kernels', async () => {
+	const p = single();
+	p.placements[0]!.rotation = 90;
+	p.printer.compensation = { x: { designed: 13, measured: 12.6 }, y: -0.1 };
+	const plan = planProject(p);
+	expect(plan.items[0]!.clearance.max[0]).toBeCloseTo(6.7);
+	const coupon = buildCoupon(p, 'slot-0');
+	const { bin } = buildOrganizerManifold(p);
+	for (const [solid,z] of [[coupon,1], [bin,plan.rimZ - 1]] as const) {
+		expect(material(solid, 6.6, 0, z)).toBe(false);
+		expect(material(solid, 6.8, 0, z)).toBe(true);
+		expect(material(solid, 0, 14.3, z)).toBe(false);
+		expect(material(solid, 0, 14.5, z)).toBe(true);
+	}
+	expect(coupon.boundingBox().min[2]).toBe(0);
+	expect(coupon.decompose()).toHaveLength(1);
+	expect(coupon.volume()).toBeLessThan(bin.volume() / 10);
+	expect(p.placements[0]!.clearance).toEqual([0.5,0.5,0.25]);
+	await roundTrip(bin, buildOrganizerOCCT(p).bin);
+	coupon.delete();
+	bin.delete();
+});
+
+it.each(['long-edge','short-edge'] as const)('samples one compensated %s rack slot with a floor', kind => {
+	const p = example('four-drives');
+	delete p.drawer;
+	const row = p.placements[0]!;
+	row.pose = { kind };
+	if (kind === 'short-edge') row.rotation = 90;
+	p.printer.compensation = { y: 0.1 };
+	const coupon = buildCoupon(p,'row');
+	expect(coupon.status()).toBe('NoError');
+	expect(coupon.decompose()).toHaveLength(1);
+	expect(coupon.boundingBox().max[0]).toBeLessThan(12);
+	expect(material(coupon,0,0,0.5)).toBe(true);
+	expect(material(coupon,0,6.8,3)).toBe(false);
+	expect(material(coupon,0,7,3)).toBe(true);
+	coupon.delete();
+});
+
+it('samples only the engaged irregular outline and rejects unavailable seats', () => {
+	const p = example('stepped-pliers');
+	const coupon = buildCoupon(p,'slot-0');
+	expect(material(coupon,-60,0,1)).toBe(false);
+	expect(material(coupon,-60,5.8,1)).toBe(true);
+	expect(material(coupon,-60,14,1)).toBe(false);
+	expect(coupon.decompose()).toHaveLength(1);
+	coupon.delete();
+	expect(() => buildCoupon(p,'missing')).toThrow(/placement/);
+	p.supports[0]!.kind = 'cradle';
+	expect(() => buildCoupon(p,'slot-0')).toThrow(/support/);
+});
 
 it('keeps inserts independent from the bin, adjacent contour and relieved pocket', async () => {
 	const p = example('mixed');

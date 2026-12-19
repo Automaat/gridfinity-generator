@@ -100,6 +100,18 @@
         },
         "minWall": {
           "$ref": "#/$defs/__schema5"
+        },
+        "compensation": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "$ref": "#/$defs/__schema18"
+            },
+            "y": {
+              "$ref": "#/$defs/__schema18"
+            }
+          },
+          "additionalProperties": false
         }
       },
       "required": [
@@ -778,6 +790,29 @@
       "items": false,
       "minItems": 3,
       "maxItems": 3
+    },
+    "__schema18": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/__schema4"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "designed": {
+              "$ref": "#/$defs/__schema5"
+            },
+            "measured": {
+              "$ref": "#/$defs/__schema5"
+            }
+          },
+          "required": [
+            "designed",
+            "measured"
+          ],
+          "additionalProperties": false
+        }
+      ]
     }
   }
 }

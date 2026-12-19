@@ -10,6 +10,7 @@ const point = z.tuple([coordinate, coordinate]);
 const vector = z.tuple([coordinate, coordinate, coordinate]);
 const size = z.tuple([length, length, length]);
 const spacing = z.tuple([gap, gap, gap]);
+const correction = z.union([coordinate, z.strictObject({ designed: length, measured: length })]);
 const primitive = { id, center: point.optional() };
 const rectangle = { ...primitive, width: length, depth: length };
 const inputs = z.array(id).min(2).max(16);
@@ -65,7 +66,10 @@ export const projectSchema = z.strictObject({
 		grid: z.union([z.literal('auto'), z.tuple([cells, cells])]),
 		heightUnits: cells, lip: z.boolean(), wall: length, floor: length
 	}),
-	printer: z.strictObject({ bed: size, nozzle: length, minWall: length }),
+	printer: z.strictObject({
+		bed: size, nozzle: length, minWall: length,
+		compensation: z.strictObject({ x: correction.optional(), y: correction.optional() }).optional()
+	}),
 	drawer: size.optional()
 });
 

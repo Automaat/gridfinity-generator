@@ -67,7 +67,9 @@ describe.each(['cli', 'mcp'])('%s organizer', transport => {
 				command: process.execPath, args: [entry, 'mcp', '--dir', dir]
 			}));
 			const { tools } = await client.listTools();
-			if (!tools.some(t => t.name === 'add_object')) throw new Error('Missing add_object tool');
+			for (const name of ['add_object','calibrate','coupon']) {
+				if (!tools.some(t => t.name === name)) throw new Error('Missing tool ' + name);
+			}
 		}
 	});
 
@@ -109,6 +111,34 @@ describe.each(['cli', 'mcp'])('%s organizer', transport => {
 		await call('open', { link: '/organizer#project=e30' }, false);
 	}, 15000);
 
+	it('saves measurements with the printer, reuses them by link and file and exports selected coupons', async () => {
+		const project = await example('mixed');
+		const compensation = { x: 0.1, y: { designed: 49, measured: 48.8 } };
+		const first = await call('calibrate', { project, compensation, output: 'calibrated.json' });
+		expect(first.compensationPerSide).toEqual([0.1,expect.closeTo(0.1,6)]);
+		expect((await call('open',{ file: 'calibrated.json' })).project).toEqual({
+			...project,printer:{ ...project.printer, compensation }
+		});
+		await call('coupon', { link:first.link, placement:'slot-1', output:'outline.stl' });
+		const drives = await example('four-drives');
+		drives.printer.compensation = compensation;
+		await call('coupon', { project:drives, placement:'row', output:'rack.stl' });
+		for (const file of ['outline.stl','rack.stl']) {
+			const data = await readFile(join(dir,file));
+			expect(data.length).toBe(84 + data.readUInt32LE(80)*50);
+			expect(data.length).toBeGreaterThan(600);
+		}
+		await call('calibrate',{ project,compensation:{x:{designed:10,measured:0}} },false);
+		const bad = await call('calibrate',{ project,compensation:{x:-1} });
+		expect(bad.fit).toBe('blocked');
+		await call('coupon',{ link:bad.link, placement:'slot-1',output:'bad.stl' },false);
+		await call('coupon',{ project, placement:'missing', output:'bad.stl' },false);
+		drives.placements[0]!.insertion = [0,0,1];
+		const failure = await call('coupon',{ project:drives, placement:'row',output:'bad.stl' },false);
+		expect(failure.diagnostics).toContainEqual(expect.objectContaining({ code:'withdrawal' }));
+		expect(await readdir(dir)).not.toContain('bad.stl');
+	},30000);
+
 	it('diagnoses a short-edge drawer clash, corrects it and ranks editable variants', async () => {
 		const project = await example('four-drives');
 		const row = project.placements[0]!;
@@ -118,7 +148,9 @@ describe.each(['cli', 'mcp'])('%s organizer', transport => {
 			fit: 'blocked', diagnostics: expect.arrayContaining([expect.objectContaining({ code: 'drawer-height' })])
 		});
 		await call('preview', { project, output: 'short.png' }, false);
+		await call('coupon', { project, placement:'row', output:'short.stl' }, false);
 		project.drawer![2] = 135;
+		await call('coupon', { project, placement:'row', output:'short.stl' });
 		expect(await call('preview', { project, output: 'short.png' })).toMatchObject({ instances: 4 });
 		const result = await call('optimize', { project, options: { limit: 3 } });
 		const choices = result.alternatives as { project: unknown }[];

@@ -4,6 +4,7 @@
 	import { appendItem, decodeLink, editItem, encodeLink, fromOutline, OutlineError, prune, selection, starter, type Selection } from '$lib/organizer/editor';
 	import { parseProject, type Point, type Project } from '$lib/organizer/project';
 	import { planProject, type Diagnostic } from '$lib/organizer/plan';
+	import { canSample } from '$lib/organizer/fit';
 	import { measure, objectives, type Alternative, type Objective } from '$lib/organizer/ranking';
 	import type { Job, Reply, Preview } from '$lib/organizer/worker';
 	import { estimateVolume } from '$lib/utils/print-estimate';
@@ -56,6 +57,7 @@
 		'drawer-fit': pl ? 'Do szuflady' : 'Drawer fit', stackable: pl ? 'Piętrowanie' : 'Stackable'
 	});
 	const remedies: Record<Diagnostic['code'],string> = {
+		compensation: 'Zwiększ luz lub zmniejsz ujemną korektę drukarki.',
 		collision: 'Rozsuń przedmioty lub zmień orientację.', 'keep-out': 'Odsuń przeszkodę od strefy chronionej.',
 		withdrawal: 'Sprawdź kierunek wkładania i drogę wyjmowania.', 'min-wall': 'Zwiększ odstęp lub grubość ściany i dna.',
 		floor: 'Zmniejsz głębokość lub zwiększ wysokość pojemnika.', grip: 'Zostaw miejsce na palce lub dodaj wycięcie.',
@@ -76,7 +78,7 @@
 		error = '';
 		busy = job.kind;
 		const task = new Worker(new URL('../../lib/organizer/worker.ts', import.meta.url), { type: 'module' });
-		if (job.kind === 'step' || job.kind === 'stl') cancelled = '';
+		if (job.kind === 'step' || job.kind === 'stl' || job.kind === 'coupon') cancelled = '';
 		worker = task;
 		function failed(detail = '') {
 			if (worker !== task) return;
@@ -115,7 +117,7 @@
 		if (!fromLink && location.hash.startsWith('#project=')) {
 			window.history.replaceState(window.history.state,'',location.pathname + location.search);
 		}
-		if (busy === 'step' || busy === 'stl') cancelled = busy.toUpperCase();
+		if (busy === 'step' || busy === 'stl' || busy === 'coupon') cancelled = busy.toUpperCase();
 		stop();
 		if (remember) history = [...history.slice(-39),{ project, index }];
 		project = validated;
@@ -286,6 +288,11 @@
 					{#if plan.grid[0]*plan.grid[1] > 256}
 						<span>{pl ? 'Limit CAD w przeglądarce to 256 pól.' : 'Browser CAD limit is 256 cells.'}</span>
 					{/if}
+					{#if canSample(current.support.kind)}
+						<button class="break-all" disabled={!ready || !!busy} onclick={() => run({ project,kind:'coupon',placement:current.placement.id })}>
+							{pl ? 'Próbka STL' : 'Fit sample STL'} · {current.object.name}
+						</button>
+					{/if}
 					<span class="ml-auto">{pl ? 'Do druku' : 'Print parts'}</span>
 					{#each ['stl','step'] as kind}
 						<button class="primary" disabled={!ready || !!busy} onclick={() => run({ project,kind: kind === 'step' ? 'step' : 'stl' })}>
@@ -340,7 +347,8 @@
 					},Math.max(0,index-1))}>{pl ? 'Usuń' : 'Remove'}</button>
 					<label><input type="checkbox" disabled={busy === 'optimize'} value={current.placement.id} bind:group={locked} onchange={() => layouts = undefined}/>{pl ? 'Zablokuj układ' : 'Lock for ranking'}</label>
 				</div>
-				<Fields {current} {edit} sketch={() => open('edit')} savePrinter={() => library.open('printer')}/>
+				<Fields {current} item={plan.items.find(i => i.placement === current.placement.id)!}
+					{edit} sketch={() => open('edit')} savePrinter={() => library.open('printer')}/>
 			</aside>
 		</div>
 	</div>

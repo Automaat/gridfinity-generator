@@ -92,6 +92,7 @@ empty result means no layout passed within this search.
 - Each array has its own ID namespace. Forward references are allowed. The physical object has a measured local `size` [X, Y, Z], centered in XY with its underside at Z = 0. Connector keep-outs are axis-aligned boxes in that local frame, specified by center and full size.
 - A placement references an object and a support. Rotate from flat onto the long or short bottom edge, or tilt around the given local axis using the right-hand rule. For a square, the long edge runs along X. Apply `rotation` about world +Z counterclockwise as seen from above. Center the projected bounding box at `position`. Copy number i is at position + i × step, starting at i = 0. The step is in world XY.
 - `insertion` is a nonzero direction in world XYZ pointing into the holder. `clearance` and `grip` are per-side allowances along the placed axes in world XYZ. `pocketDepth` runs down from the support rim. Support points are in object-local XYZ. A support can be shared across placements.
+- Optional `printer.compensation` stores `x` and/or `y` as signed mm per side or an opening measurement such as `{"y":{"designed":13.6,"measured":13.4}}`. Missing axes default to zero. See [fit samples and calibration](local.md#test-fit-before-printing-the-bin).
 - Validation checks the design description. Layout and CAD consumers must check fit, removal paths, collisions, printable walls and solid feasibility.
 
 ## Profiles

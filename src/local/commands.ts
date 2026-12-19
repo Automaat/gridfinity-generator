@@ -4,6 +4,7 @@ import { optimizeProject, optionsSchema } from '../lib/organizer/optimize.ts';
 import { planProject } from '../lib/organizer/plan.ts';
 import { parseProject, type Project } from '../lib/organizer/project.ts';
 import { projectSchema } from '../lib/organizer/schema.ts';
+import { perSide } from '../lib/organizer/fit.ts';
 import { checkOutput, link, load, save } from './files.ts';
 import { capture, photoSchema } from './trace.ts';
 import type { Job, Result } from './cad.ts';
@@ -18,7 +19,9 @@ const inputs = z.strictObject(source);
 
 function summary(project: Project) {
 	const { fit, binSize, occupiedHeight, diagnostics, grid, items } = planProject(project);
-	return { fit, binSize, occupiedHeight, diagnostics, grid, instances: items.length };
+	const correction = project.printer.compensation;
+	return { fit, binSize, occupiedHeight, diagnostics, grid, instances: items.length,
+		compensationPerSide: [perSide(correction?.x), perSide(correction?.y)] };
 }
 
 async function editable(dir: string, project: Project, file?: string, signal?: AbortSignal) {
@@ -29,19 +32,20 @@ async function editable(dir: string, project: Project, file?: string, signal?: A
 	return { ...plan, ...saved, project, link: link(json) };
 }
 
-async function cad(dir: string, input: z.infer<typeof inputs>, format: Job['format'], signal?: AbortSignal, file?: string) {
+async function cad(dir: string, input: z.infer<typeof inputs>, format: Job['format'], signal?: AbortSignal,
+	file?: string, coupon?: string) {
 	const project = await load(dir, input);
 	const plan = summary(project);
 	if (plan.fit === 'blocked') return { ...plan, ok: false, error: { code: 'blocked', message: 'Resolve layout errors before building' } };
 	if (plan.grid[0] * plan.grid[1] > 256) throw new RangeError('Local CAD limit is 256 grid cells');
 	if (file !== undefined) {
 		const loose = project.placements.some(p => project.supports.some(s => s.id === p.support && s.kind === 'insert'));
-		await checkOutput(dir, file, loose && format !== 'png' ? 'zip' : format);
+		await checkOutput(dir, file, !coupon && loose && format !== 'png' ? 'zip' : format);
 	}
 	signal?.throwIfAborted();
 	// Contain WASM memory per job and keep OpenCascade progress off protocol stdout.
 	const worker = new Worker(new URL('./cad.ts', import.meta.url), {
-		workerData: { project, format } satisfies Job, stdout: true
+		workerData: { project, format, coupon } satisfies Job, stdout: true
 	});
 	worker.stdout.resume();
 	const stop = () => { void worker.terminate(); };
@@ -102,6 +106,18 @@ const commands = {
 		(dir, input, signal) => cad(dir, input, 'estimate', signal)),
 	preview: command('Render a PNG of the bin, inserts and objects.', inputs.extend({ output }),
 		(dir, input, signal) => cad(dir, input, 'png', signal, input.output)),
+	coupon: command('Export one placement as a pocket outline or short rack slot STL.',
+		inputs.extend({ placement: fields.placements.element.shape.id, output }),
+		(dir, input, signal) => cad(dir, input, 'stl', signal, input.output, input.placement)),
+	calibrate: command('Set printer X/Y correction in mm per side or give designed and measured opening widths.',
+		edit.extend({ compensation: fields.printer.shape.compensation.unwrap() }),
+		async (dir, input, signal) => {
+			const project = await load(dir, input);
+			const { x, y } = input.compensation;
+			if (x === undefined && y === undefined) throw new RangeError('Specify x or y compensation');
+			project.printer.compensation = { ...project.printer.compensation, ...input.compensation };
+			return editable(dir, parseProject(JSON.stringify(project)), input.output, signal);
+		}),
 	export: command('Export printable solids only. Use .zip for designs with loose inserts.',
 		inputs.extend({ output, format: z.enum(['stl', 'step']) }),
 		(dir, input, signal) => cad(dir, input, input.format, signal, input.output))

@@ -51,11 +51,11 @@ function clear(section: CrossSection, [dx, dy]: Vector) {
 
 function sweep(object: Manifold, seat: Seat, rim: number) {
 	const { Manifold } = oc();
-	const { item, placement } = seat;
+	const { item } = seat;
 	const rise = rim + 1 - item.clearance.min[2];
 	const [x, y] = item.slope!;
 	// A swept clearance box is the Minkowski operand for arbitrary poses and lofts.
-	const half = placement.clearance.map(n => Math.max(n, 1e-6));
+	const half = item.gap.map(n => Math.max(n, 1e-6));
 	const gap = Manifold.cube([2 * half[0]!, 2 * half[1]!, 2 * half[2]!], true);
 	const end = gap.translate(x * rise, y * rise, rise);
 	const travel = Manifold.hull([gap, end]);
@@ -64,6 +64,22 @@ function sweep(object: Manifold, seat: Seat, rim: number) {
 	} finally {
 		for (const shape of [gap, end, object, travel]) shape.delete();
 	}
+}
+
+export function seatCutter(shapes: ReturnType<typeof profiles>, seat: Seat, rimZ: number) {
+	const { item, placement } = seat;
+	const [x, y, z] = item.transform.origin;
+	const levels = shapes.levels(item);
+	if (item.transform.rows[2][2] !== 1 || item.slope!.some(n => n !== 0) || levels[0]!.top) {
+		return { solid: sweep(shapes.objectSolid(item), seat, rimZ) };
+	}
+	const sections = levels.map(level => {
+		const rotated = level.base.rotate(placement.rotation);
+		const placed = rotated.translate(x, y);
+		rotated.delete();
+		return { outline: clear(placed, item.gap), bottom: z + level.z - item.gap[2] };
+	});
+	return { sections };
 }
 
 function saddle(seat: Seat, rim: number, wall: number) {
@@ -107,7 +123,7 @@ export function buildOrganizer<T>(project: Project, options: OrganizerOptions, k
 	const prism = (section: CrossSection, bottom: number) => kernel.prism(section, bottom, rimZ + 1);
 	try {
 		for (const seat of seats) {
-			const { item, placement, kind, stock, socket, relief } = seat;
+			const { item, kind, stock, socket, relief } = seat;
 			if (kind === 'points') {
 				// Reserve the point-supported object's full path in neighbouring stock.
 				pointChannels.push(rectangle(item.channel));
@@ -129,24 +145,16 @@ export function buildOrganizer<T>(project: Project, options: OrganizerOptions, k
 				continue;
 			}
 			const tools: T[] = [];
-			const [x, y, z] = item.transform.origin;
-			const levels = shapes.levels(item);
+			const cutter = seatCutter(shapes, seat, rimZ);
 			let contour: CrossSection;
-			if (item.transform.rows[2][2] === 1 && item.slope!.every(n => n === 0) && !levels[0]!.top) {
-				const outlines = levels.map(level => {
-					const rotated = level.base.rotate(placement.rotation);
-					const placed = rotated.translate(x, y);
-					rotated.delete();
-					return clear(placed, placement.clearance);
-				});
-				contour = CrossSection.union(outlines);
-				for (const [i, level] of levels.entries()) {
-					const bottom = z + level.z - placement.clearance[2];
-					if (bottom < rimZ && !outlines[i]!.isEmpty()) tools.push(prism(outlines[i]!, bottom));
-					outlines[i]!.delete();
+			if (cutter.sections) {
+				contour = CrossSection.union(cutter.sections.map(s => s.outline));
+				for (const { outline, bottom } of cutter.sections) {
+					if (bottom < rimZ && !outline.isEmpty()) tools.push(prism(outline, bottom));
+					outline.delete();
 				}
 			} else {
-				const tool = sweep(shapes.objectSolid(item), seat, rimZ);
+				const tool = cutter.solid;
 				const seatTool = tool.trimByPlane([0, 0, -1], -rimZ);
 				contour = seatTool.project();
 				seatTool.delete();
