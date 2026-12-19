@@ -1,5 +1,6 @@
 /// <reference types="@sveltejs/kit" />
-import { build, files, version } from '$service-worker';
+import { version } from '$app/env';
+import { immutable, assets } from '$app/manifest';
 
 // SvelteKit auto-registers this worker in production builds. Strategy:
 // - App shell (hashed JS/CSS + static files) is precached on install so repeat
@@ -22,7 +23,7 @@ const NON_SERVED = new Set(['/_headers', '/_redirects']);
 // Precache the app shell. The WASM is not part of `build`/`files` (it is a
 // worker asset), so the `.wasm` filter is belt-and-suspenders; the real reason
 // it stays out of the precache is that it is cached lazily on first fetch.
-const APP_ASSETS = [...build, ...files].filter(
+const APP_ASSETS = [...immutable, ...assets].map(({ path }) => `/${path}`).filter(
 	(path) => !path.endsWith('.wasm') && !NON_SERVED.has(path)
 );
 
