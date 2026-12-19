@@ -40,6 +40,30 @@ describe('organizer optimization', () => {
 		expect(alternatives[1]!.project.objects).toEqual(drives.objects);
 	});
 
+	it('keeps finger and clearance space on rotated faces and on the original world axes', () => {
+		const project = example();
+		project.placements[0]!.clearance = [0.2, 0.5, 0.25];
+		const { alternatives } = optimizeProject(project, { limit: 12 });
+		const rotated = alternatives.find(a => a.project.placements[0]!.rotation === 90)!;
+		const row = rotated.project.placements[0]!;
+		expect(row.grip).toEqual([2, 2, 12]);
+		expect(row.clearance).toEqual([0.5, 0.5, 0.25]);
+		const [a, b] = planProject(rotated.project).items;
+		expect(b!.grip.min[0] - a!.grip.max[0]).toBeGreaterThanOrEqual(0);
+		expect(project.placements[0]!.grip).toEqual([0, 2, 12]);
+	});
+
+	it('does not spend alternative slots on a full turn', () => {
+		const project = example();
+		const options = { limit: 12 };
+		const initial = optimizeProject(project, options);
+		project.placements[0]!.rotation = 360;
+		const fullTurn = optimizeProject(project, options);
+		expect(fullTurn.evaluated).toBe(initial.evaluated);
+		expect(fullTurn.alternatives).toHaveLength(initial.alternatives.length);
+		expect(fullTurn.alternatives[0]!.project.placements[0]!.rotation).toBe(360);
+	});
+
 	it('changes edge under a drawer ceiling and reports an impossible locked row', () => {
 		const project = example();
 		const row = project.placements[0]!;
@@ -68,7 +92,9 @@ describe('organizer optimization', () => {
 			expect(a.project.bin).toEqual(project.bin);
 			expect(planProject(a.project).diagnostics.filter(d => d.code !== 'stability')).toEqual([]);
 			for (const [i, p] of a.project.placements.entries()) {
-				expect(p.grip).toEqual(project.placements[i]!.grip);
+				for (const axis of [0, 1, 2] as const) {
+					expect(p.grip[axis]).toBeGreaterThanOrEqual(project.placements[i]!.grip[axis]);
+				}
 				expect(p.clearance).toEqual(project.placements[i]!.clearance);
 				expect(p.insertion).toEqual(project.placements[i]!.insertion);
 			}

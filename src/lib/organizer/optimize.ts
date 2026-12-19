@@ -23,14 +23,24 @@ function blockers(project: Project, plan: OrganizerPlan) {
 	return plan.diagnostics.filter(d => d.code !== 'stability' || d.instances.some(id => contacts.has(id)));
 }
 
+function horizontalAllowance([x, y, vertical]: Placement['grip']): Placement['grip'] {
+	const horizontal = Math.max(x, y);
+	return [horizontal, horizontal, vertical];
+}
+
 function variants(project: Project, source: Placement, stack: boolean, remedies: Set<string>) {
 	const result: Variant[] = [];
 	const poses: Placement['pose'][] = [{ kind: 'flat' }, { kind: 'long-edge' }, { kind: 'short-edge' }];
 	if (source.pose.kind === 'tilted') poses.unshift(source.pose);
-	const rotations = new Set([source.rotation, 0, 90]);
+	const rotations = [source.rotation, ...[0, 90].filter(r => (source.rotation - r) % 360 !== 0)];
 	for (const pose of poses) {
 		for (const rotation of rotations) {
 			const placement = { ...source, pose, rotation };
+			// A face can change axes. Keep its allowance without shrinking the world-axis minimum.
+			if (pose.kind !== source.pose.kind || (rotation - source.rotation) % 180 !== 0) {
+				placement.grip = horizontalAllowance(source.grip);
+				placement.clearance = horizontalAllowance(source.clearance);
+			}
 			const probe = () => planProject({ ...project, placements: [{ ...placement, position: [0, 0], quantity: 1 }] });
 			let plan = probe();
 			if (stack) {

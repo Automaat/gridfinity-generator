@@ -73,12 +73,16 @@ if (!result.alternatives.length) console.log(result.remedies);
 
 The search tries the input layout first, then packs rows and shelves with
 flat and edge poses, retaining a supplied tilt as an option. It varies
-rotation, position and repeat spacing while preserving support, quantity,
-grip, clearance and insertion direction. It rejects uncertain clearance and
+rotation, position and repeat spacing while preserving support, quantity
+and insertion direction. When an object changes pose or swaps horizontal
+axes, the larger X/Y grip and clearance values apply on both axes to keep
+the original world minima and protect the rotated faces. Vertical allowances
+stay unchanged. The search rejects uncertain clearance and
 contact conflicts. `limit` ranges from 1 to 12. `maxCandidates` ranges from
 1 to 256 and defaults to 96. The search lowers this budget for many copies
 or connectors. `evaluated` counts distinct full layouts checked, excluding
-at most 12 single-object orientation probes per unlocked placement. An
+probes for up to 12 orientations per unlocked placement. Stacking can
+double this to 24 probes when deeper seats need another check. An
 empty result means no layout passed within this search.
 
 ## Coordinate system
