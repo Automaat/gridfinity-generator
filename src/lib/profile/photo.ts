@@ -134,7 +134,7 @@ export function rectify(image: Raster, corners: Ring, landscape?: boolean) {
 }
 
 // Split a closed contour at opposite points before Douglas–Peucker simplification.
-function simplify(points: Ring, tolerance: number): Ring {
+export function simplify(points: Ring, tolerance: number, limit = 511): Ring {
 	const keep = new Set([0, points.length - 1]);
 	const stack = [[0, points.length - 1]];
 	while (stack.length) {
@@ -152,7 +152,7 @@ function simplify(points: Ring, tolerance: number): Ring {
 		}
 		if (split !== start) {
 			keep.add(split);
-			if (keep.size > 512) throw new Error('Outline too complex');
+			if (keep.size > limit + 1) throw new RangeError('Outline too complex');
 			stack.push([start, split], [split, end]);
 		}
 	}
