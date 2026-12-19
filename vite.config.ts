@@ -27,6 +27,7 @@ export default defineConfig({
 		include: ['src/**/*.{test,spec}.{js,ts}'],
 		coverage: {
 			provider: 'v8',
+			autoAttachSubprocess: true,
 			reporter: ['text', 'cobertura'],
 			include: ['src/**/*.{js,ts,svelte}'],
 			exclude: [

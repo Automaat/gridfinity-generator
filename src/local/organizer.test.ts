@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +8,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { unzipSync } from 'fflate';
 import sharp from 'sharp';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { parseProject } from '../lib/organizer/project.ts';
 
 const entry = fileURLToPath(new URL('./main.ts', import.meta.url));
@@ -16,6 +16,28 @@ const entry = fileURLToPath(new URL('./main.ts', import.meta.url));
 async function example(name: string) {
 	return parseProject(await readFile('examples/organizers/' + name + '.json', 'utf8'));
 }
+
+it('cancels a timed-out MCP STEP build without creating its output', async () => {
+	const dir = await mkdtemp(join(tmpdir(), 'organizer-abort-'));
+	const client = new Client({ name: 'abort-test', version: '1' });
+	try {
+		await client.connect(new StdioClientTransport({
+			command: process.execPath, args: [entry, 'mcp', '--dir', dir]
+		}));
+		const project = await example('four-drives');
+		const args = { project, format: 'step', output: 'abort.step' };
+		await expect(client.callTool({ name: 'export', arguments: args }, undefined, { timeout: 150 }))
+			.rejects.toMatchObject({ code: -32001 });
+		await vi.waitFor(async () => {
+			const result = await client.callTool({ name: 'validate', arguments: { project } });
+			expect(result.structuredContent).toMatchObject({ fit: 'fits' });
+		}, { timeout: 10000 });
+		await expect(stat(join(dir, 'abort.step'))).rejects.toMatchObject({ code: 'ENOENT' });
+	} finally {
+		await client.close();
+		await rm(dir, { recursive: true, force: true });
+	}
+}, 15000);
 
 describe.each(['cli', 'mcp'])('%s organizer', transport => {
 	let dir: string;
@@ -147,11 +169,19 @@ describe.each(['cli', 'mcp'])('%s organizer', transport => {
 			placement: { ...project.placements[0], id: 'key', object: 'tool', position: [60, 75] }
 		});
 		expect(parseProject(JSON.stringify(added.project)).objects).toHaveLength(4);
+		const second = await call('trace', {
+			file: 'part.png', prefix: 'other', reference: { points: [[0, 0], [50, 0]], mm: 25 }
+		});
+		expect(second.profiles).toMatchObject([{ id: 'other0' }]);
 	}, 15000);
 
 	it('rejects unsafe paths, overwrites, invalid references and extra actions', async () => {
 		const project = await example('mixed');
 		await writeFile(join(dir, 'taken.json'), 'keep');
+		await writeFile(join(dir, 'taken.step'), 'keep');
+		const existing = await call('export', { project, format: 'step', output: 'taken.step' }, false);
+		expect(existing.error).toMatchObject({ code: 'EEXIST' });
+		expect(await readFile(join(dir, 'taken.step'), 'utf8')).toBe('keep');
 		await symlink('taken.json', join(dir, 'alias.json'));
 		for (const output of ['../escape.json', 'taken.json', 'alias.json', 'code.js']) {
 			await call('design', { project, output }, false);

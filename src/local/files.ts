@@ -1,5 +1,5 @@
 import { constants } from 'node:fs';
-import { open, writeFile } from 'node:fs/promises';
+import { lstat, open, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseProject } from '../lib/organizer/project.ts';
 
@@ -30,6 +30,16 @@ export async function read(dir: string, file: string, extensions: string[], limi
 	} finally {
 		await input.close();
 	}
+}
+
+export async function checkOutput(dir: string, file: string, extension: string) {
+	try {
+		await lstat(path(dir, file, [extension]));
+	} catch (e) {
+		if (e instanceof Error && 'code' in e && e.code === 'ENOENT') return;
+		throw e;
+	}
+	throw Object.assign(new Error('Output already exists'), { code: 'EEXIST' });
 }
 
 export async function save(dir: string, file: string, extension: string, bytes: Uint8Array | string) {

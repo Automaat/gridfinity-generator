@@ -7,6 +7,7 @@ import { read } from './files.ts';
 const point = z.tuple([z.number().nonnegative(), z.number().nonnegative()]);
 export const photoSchema = z.strictObject({
 	file: z.string(),
+	prefix: z.string().max(62).regex(/^[A-Za-z][A-Za-z0-9_-]*$/).default('trace'),
 	reference: z.union([
 		z.literal('a4'),
 		z.strictObject({ points: z.tuple([point, point]), mm: z.number().positive() })
@@ -38,7 +39,7 @@ export async function capture(dir: string, input: z.infer<typeof photoSchema>) {
 		const box = bounds([ring]);
 		sizes.push([box.width, box.height]);
 		const centered = ring.map(([x, y]) => [x - box.x - box.width / 2, box.y + box.height / 2 - y]);
-		return { id: 'trace' + i, kind: 'polygon', rings: [centered] };
+		return { id: input.prefix + i, kind: 'polygon', rings: [centered] };
 	});
 	return { profiles, sizes };
 }

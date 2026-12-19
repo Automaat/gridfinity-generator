@@ -48,7 +48,9 @@ requires `--dir`. The CLI defaults to the current directory.
 }
 ```
 
-Call tools sequentially. The tool name and arguments are the CLI command and
+Call tools sequentially. For large STEP builds, allow at least 130 seconds
+in the client. MCP cancellation during a build stops the worker before saving.
+The tool name and arguments are the CLI command and
 JSON object. MCP returns the same JSON as structured content and text.
 A tool failure sets `isError` and `ok: false`. Look for `error.code`,
 `error.message` and validation `error.issues` with zero-based paths.
@@ -97,9 +99,15 @@ For a photographed tool, use `trace` with
 Points are pixels in the upright image. Alternatively pass `"reference":"a4"`
 for automatic portrait A4 detection. See the [photo guide](../../src/lib/profile/README.md).
 Replace the sample profile and its ID reference with the chosen trace.
+Use a distinct optional `prefix` for each photo in one project. For example,
+`"prefix":"chisel"` returns IDs starting at `chisel0` instead of `trace0`.
 Check scale with calipers, supply measured thickness and confirm finger access.
 
 ## Editor handoff and limits
+
+The editor side of this contract requires a build that includes
+[#412](https://github.com/Automaat/gridfinity-generator/issues/412).
+The CLI and MCP can exchange files and links directly without the editor.
 
 - File handoff uses the UTF-8 v1 project alone. Import the saved JSON in the organizer editor. Use `open` with `file` for the reverse trip.
 - Link handoff uses `/organizer#project=` followed by unpadded base64url of the UTF-8 v1 JSON. Append that path to the editor origin. Pass the relative path back as `link`. Both routes call `parseProject` on import. The tools never fetch URLs or launch programs. Anyone with the link can read the design. Prefer files for large projects.

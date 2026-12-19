@@ -9,14 +9,14 @@ async function serve(dir: string) {
 	const server = new Server({ name: 'gridfinity-organizer', version: '1.0.0' }, { capabilities: { tools: {} } });
 	server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: tools() }));
 	let busy = false;
-	server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
+	server.setRequestHandler(CallToolRequestSchema, async ({ params }, { signal }) => {
 		if (busy) {
 			const error = { ok: false, error: { code: 'busy', message: 'Wait for the current operation' } };
 			return { isError: true, structuredContent: error, content: [{ type: 'text', text: JSON.stringify(error) }] };
 		}
 		busy = true;
 		try {
-			const result = await execute(dir, params.name, params.arguments);
+			const result = await execute(dir, params.name, params.arguments, signal);
 			return { isError: !result.ok, structuredContent: result, content: [{ type: 'text', text: JSON.stringify(result) }] };
 		} finally {
 			busy = false;
