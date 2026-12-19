@@ -1,0 +1,223 @@
+import { readFileSync } from 'node:fs';
+import { unzipSync } from 'fflate';
+import { beforeAll, expect, it } from 'vitest';
+import init, { type Manifold, type ManifoldToplevel } from 'manifold-3d';
+import initOC from 'replicad-opencascadejs';
+import { importSTEP, measureVolume, setOC, type Shape3D } from 'replicad';
+import { parseProject } from '../organizer/project.ts';
+import { planProject } from '../organizer/plan.ts';
+import { setBinManifold } from './manifold-bin.ts';
+import { manifoldToStlBlob } from './mesh-util.ts';
+import { readStl } from './profiles/stl.ts';
+import { buildOrganizerManifold, buildObjectOverlays } from './organizer-manifold.ts';
+import { organizerSTEP, organizerSTL, previewOrganizer } from './organizer-export.ts';
+import { buildOrganizerOCCT } from './organizer-occt.ts';
+
+let M: ManifoldToplevel;
+beforeAll(async () => {
+	M = await init();
+	M.setup();
+	setBinManifold(M);
+	setOC(await initOC());
+}, 30000);
+
+function example(name: string) {
+	return parseProject(readFileSync('examples/organizers/' + name + '.json', 'utf8'));
+}
+
+function material(solid: Manifold, x: number, y: number, z: number) {
+	return solid.slice(z).area() - solid.slice(z).subtract(
+		M.CrossSection.square(0.1, true).translate(x, y)
+	).area() > 0.005;
+}
+
+async function roundTrip(solid: Manifold, shape: Shape3D) {
+	expect(solid.status()).toBe('NoError');
+	expect(solid.decompose()).toHaveLength(1);
+	const volume = solid.volume();
+	expect(volume).toBeGreaterThan(0);
+	expect(measureVolume(shape) / volume).toBeCloseTo(1, 2);
+	const data = await readStl(new File([manifoldToStlBlob(solid)], 'bin.stl'));
+	const mesh = new M.Mesh({ numProp: 3, vertProperties: data.vertices, triVerts: data.triangles });
+	const stl = new M.Manifold(mesh.merge());
+	expect(stl.status()).toBe('NoError');
+	expect(stl.volume() / volume).toBeCloseTo(1, 5);
+	const step = await importSTEP(shape.blobSTEP()) as Shape3D;
+	expect(measureVolume(step) / volume).toBeCloseTo(1, 2);
+	step.delete();
+	stl.delete();
+}
+
+it.each(['long-edge', 'short-edge'] as const)('builds four %s slots with clear removal paths', async kind => {
+	const p = example('four-drives');
+	delete p.drawer;
+	const row = p.placements[0]!;
+	row.pose = { kind };
+	if (kind === 'short-edge') row.rotation = 90;
+	const { items, binSize, rimZ } = planProject(p);
+	const { bin } = buildOrganizerManifold(p);
+	const overlays = buildObjectOverlays(p);
+	expect(overlays).toHaveLength(4);
+	expect(bin.boundingBox().max).toEqual([binSize[0] / 2, binSize[1] / 2, expect.closeTo(binSize[2], 2)]);
+	for (const [i, item] of items.entries()) {
+		const y = item.position[1];
+		expect(material(bin, 0, y, rimZ - 24.3)).toBe(true);
+		expect(material(bin, 0, y + 6.7, rimZ - 22)).toBe(false);
+		expect(material(bin, 0, y + 7, rimZ - 2)).toBe(true);
+		expect(bin.intersect(overlays[i]!.solid).volume()).toBeCloseTo(0);
+	}
+	await roundTrip(bin, buildOrganizerOCCT(p).bin);
+}, 60000);
+
+it('cuts the pivot below the irregular plier outline', async () => {
+	const p = example('stepped-pliers');
+	const { rimZ } = planProject(p);
+	const { bin } = buildOrganizerManifold(p);
+	expect(material(bin, 0, 0, rimZ - 10)).toBe(false);
+	expect(material(bin, 40, 0, rimZ - 10)).toBe(true);
+	expect(material(bin, 40, 0, rimZ - 6)).toBe(false);
+	expect(material(bin, -60, 0, rimZ - 6)).toBe(true);
+	await roundTrip(bin, buildOrganizerOCCT(p).bin);
+}, 60000);
+
+function single() {
+	const p = example('mixed');
+	p.bin.grid = 'auto';
+	p.supports = [{ id: 'tray', kind: 'pocket' }];
+	p.objects = [{ id: 'tool', profile: 'shape', size: [28, 12, 14], name: 'Tool' }];
+	p.profiles = [{ id: 'shape', kind: 'rectangle', width: 28, depth: 12 }];
+	p.placements = [{ ...p.placements[0]!, object: 'tool', position: [0, 0], pocketDepth: 10 }];
+	return p;
+}
+
+it('keeps inserts independent from the bin, adjacent contour and relieved pocket', async () => {
+	const p = example('mixed');
+	p.supports.push({ id: 'loose', kind: 'insert' }, { id: 'wall', kind: 'contour' });
+	p.placements[1]!.support = 'loose';
+	p.placements[2]!.support = 'wall';
+	const { bin, inserts } = buildOrganizerManifold(p);
+	const { rimZ, floorZ } = planProject(p);
+	const insert = inserts[0]!.solid;
+	expect(inserts).toHaveLength(1);
+	expect(insert.boundingBox().min[2]).toBeCloseTo(floorZ);
+	expect(insert.intersect(bin).volume()).toBeCloseTo(0);
+	expect(insert.translate(0.2, 0, 5).intersect(bin).volume()).toBeCloseTo(0);
+	expect(insert.translate(0.5, 0, 5).intersect(bin).volume()).toBeGreaterThan(0);
+	expect(material(bin, -34, -8, rimZ - 1)).toBe(false);
+	expect(material(bin, -14, -8, rimZ - 1)).toBe(true);
+	expect(material(bin, 65, 30, rimZ - 1)).toBe(true);
+	expect(material(bin, 65, 27, rimZ - 1)).toBe(false);
+	const step = buildOrganizerOCCT(p);
+	await roundTrip(bin, step.bin);
+	await roundTrip(insert, step.inserts[0]!.solid);
+}, 60000);
+
+it('supports a tilted rack and clears the oblique extraction path', async () => {
+	const p = single();
+	p.supports[0] = { id: 'tray', kind: 'rack' };
+	const seat = p.placements[0]!;
+	seat.pose = { kind: 'tilted', axis: 'x', degrees: 70 };
+	seat.insertion = [0, 0.3, -1];
+	const { bin } = buildOrganizerManifold(p);
+	const object = buildObjectOverlays(p)[0]!.solid;
+	for (const rise of [0, 3, 6, 9]) {
+		expect(object.translate(0, -0.3 * rise, rise).intersect(bin).volume()).toBeCloseTo(0);
+	}
+	await roundTrip(bin, buildOrganizerOCCT(p).bin);
+}, 60000);
+
+it.each(['cradle', 'v-groove'] as const)('builds two spaced %s supports', async kind => {
+	const p = single();
+	p.supports[0] = { id: 'tray', kind };
+	const { rimZ } = planProject(p);
+	const { bin } = buildOrganizerManifold(p);
+	expect(material(bin, 0, 0, rimZ - 12)).toBe(false);
+	expect(material(bin, 8, 0, rimZ - 12)).toBe(false);
+	expect(material(bin, 8, 0, rimZ - 18)).toBe(true);
+	expect(material(bin, 8, 4, rimZ - 14)).toBe(kind === 'v-groove');
+	expect(material(bin, 8, 0, rimZ - 1)).toBe(false);
+	await roundTrip(bin, buildOrganizerOCCT(p).bin);
+}, 60000);
+
+it('places individual posts at transformed contacts above a custom floor and screw holes', async () => {
+	const p = single();
+	p.bin.floor = 3;
+	p.placements[0]!.rotation = 90;
+	p.supports[0] = { id: 'tray', kind: 'points', points: [[-9, -4, 0], [9, -4, 0], [0, 4, 0]] };
+	const options = { magnetHoles: true, screwHoles: true };
+	const { floorZ, rimZ } = planProject(p);
+	const { bin } = buildOrganizerManifold(p, options);
+	expect(material(bin, 4, -9, rimZ - 10.1)).toBe(true);
+	expect(material(bin, 4, -9, rimZ - 9.9)).toBe(false);
+	expect(material(bin, 0, 0, floorZ - 0.1)).toBe(true);
+	expect(material(bin, 0, 0, floorZ + 0.1)).toBe(false);
+	expect(material(bin, 13, 13, 5)).toBe(false);
+	expect(material(bin, 15, 13, 1)).toBe(false);
+	await roundTrip(bin, buildOrganizerOCCT(p, options).bin);
+}, 60000);
+
+it('preserves profile holes through planar operations and extrusion', async () => {
+	const p = single();
+	p.profiles = [
+		{ id: 'slot', kind: 'slot', length: 26, width: 10 },
+		{ id: 'rim', kind: 'offset', input: 'slot', distance: 1 },
+		{ id: 'hex', kind: 'hexagon', radius: 3 },
+		{ id: 'hole', kind: 'circle', radius: 2, center: [8, 0] },
+		{ id: 'voids', kind: 'union', inputs: ['hex', 'hole'] },
+		{ id: 'cut', kind: 'subtract', inputs: ['rim', 'voids'] },
+		{ id: 'frame', kind: 'polygon', rings: [[[-14, -6], [14, -6], [14, 6], [-14, 6]],
+			[[-10, -2], [-10, 2], [-6, 2], [-6, -2]]] },
+		{ id: 'face', kind: 'intersect', inputs: ['cut', 'frame'] },
+		{ id: 'shape', kind: 'extrude', input: 'face', height: 14 }
+	];
+	const { bin } = buildOrganizerManifold(p);
+	const { rimZ } = planProject(p);
+	for (const x of [-8, 0, 8]) expect(material(bin, x, 0, rimZ - 1)).toBe(true);
+	expect(material(bin, 4, 0, rimZ - 1)).toBe(false);
+	await roundTrip(bin, buildOrganizerOCCT(p).bin);
+}, 60000);
+
+it('interpolates a loft and allows its widest section to lift out', async () => {
+	const p = single();
+	p.profiles = [
+		{ id: 'small', kind: 'rectangle', width: 10, depth: 6 },
+		{ id: 'large', kind: 'rectangle', width: 28, depth: 12 },
+		{ id: 'shape', kind: 'loft', sections: [{ z: 0, profile: 'small' }, { z: 14, profile: 'large' }] }
+	];
+	const { rimZ } = planProject(p);
+	const { bin } = buildOrganizerManifold(p);
+	const object = buildObjectOverlays(p)[0]!.solid;
+	expect(object.slice(rimZ - 3).area()).toBeCloseTo(19 * 9);
+	expect(material(bin, 9, 0, rimZ - 8)).toBe(true);
+	expect(material(bin, 9, 0, rimZ - 2)).toBe(false);
+	await roundTrip(bin, buildOrganizerOCCT(p).bin);
+}, 60000);
+
+it('exports only the shell and loose insert as separate printable files', async () => {
+	const p = single();
+	p.bin.grid = [2, 1];
+	p.supports = [{ id: 'tray', kind: 'insert' }];
+	const preview = previewOrganizer(p);
+	expect(preview.inserts[0]!.id).toBe('slot-0:0');
+	expect(preview.objects[0]!.mesh.vertices.length).toBeGreaterThan(0);
+	for (const [exporter, extension] of [[organizerSTL, 'stl'], [organizerSTEP, 'step']] as const) {
+		const { filename, blob } = await exporter(p);
+		expect(filename).toBe('organizer.zip');
+		const files = unzipSync(new Uint8Array(await blob.arrayBuffer()));
+		expect(Object.keys(files)).toEqual(['organizer.' + extension, 'insert-slot-0-0.' + extension]);
+	}
+}, 30000);
+
+it('rejects blocked layouts, empty cuts and inserts that cannot pass the lip', () => {
+	const p = single();
+	p.placements[0]!.pocketDepth = 35;
+	expect(() => buildOrganizerManifold(p)).toThrow('floor');
+	p.placements[0]!.pocketDepth = 10;
+	p.profiles.push({ kind: 'subtract', id: 'empty', inputs: ['shape', 'shape'] });
+	p.objects[0]!.profile = 'empty';
+	expect(() => buildOrganizerOCCT(p)).toThrow('empty seat');
+	p.objects[0]!.profile = 'shape';
+	p.placements[0]!.position = [2, 0];
+	p.supports = [{ id: 'tray', kind: 'insert' }];
+	expect(() => buildOrganizerManifold(p)).toThrow('insert');
+});

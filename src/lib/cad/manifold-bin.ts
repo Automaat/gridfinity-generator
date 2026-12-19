@@ -18,9 +18,9 @@ import {
 	type HolePart,
 	type ScoopLayout,
 	wallCutLayout
-} from './divider-layout';
-import { hexPanelCutters, hexPolygon, type HexPanelCutter } from './hex-lattice';
-import { ensureCounterClockwise } from './polygon';
+} from './divider-layout.ts';
+import { hexPanelCutters, hexPolygon, type HexPanelCutter } from './hex-lattice.ts';
+import { ensureCounterClockwise } from './polygon.ts';
 import {
 	BASE_PROFILE_HEIGHT,
 	BASE_PROFILE_LEVELS,
@@ -41,7 +41,7 @@ import {
 	type ProfilePair,
 	type RectProfileLevel,
 	type SquareProfileLevel
-} from './gridfinity-spec';
+} from './gridfinity-spec.ts';
 
 export {
 	BASE_PROFILE_HEIGHT,
@@ -53,7 +53,7 @@ export {
 	SCREW_HOLE_DEPTH,
 	SCREW_HOLE_DIAMETER,
 	TOLERANCE
-} from './gridfinity-spec';
+} from './gridfinity-spec.ts';
 
 // Circle/arc tessellation. 32 segments keeps holes and corner fillets smooth at
 // screen scale for the preview; exports pass a higher count via buildBinManifold.
@@ -292,10 +292,10 @@ function buildWallCut(
 		: prismAlongY(points, 2 * crossHalf).translate([0, -crossHalf, 0]);
 }
 
-export function buildBinManifold(p: BinParams, { segments = PREVIEW_SEGMENTS }: { segments?: number } = {}): Manifold {
+export function buildBinManifold(p: BinParams, { segments = PREVIEW_SEGMENTS, floorThickness = FLOOR_THICKNESS }: { segments?: number; floorThickness?: number } = {}): Manifold {
 	circleSegments = segments;
 	const { Manifold } = oc();
-	const { bodyW, bodyL, innerW, innerL, wallBottom, wallHeight, topZ } = interiorBox(p);
+	const { bodyW, bodyL, innerW, innerL, wallBottom, wallHeight, topZ } = interiorBox(p, floorThickness);
 	const cavityFillet = innerFillet(p.wallThickness);
 
 	// 1. Grid of unit bases (build once, translate copies)
@@ -308,7 +308,7 @@ export function buildBinManifold(p: BinParams, { segments = PREVIEW_SEGMENTS }: 
 	}
 
 	// 2. Floor slab connecting the bases
-	const floor = roundedPrism(bodyW, bodyL, CORNER_FILLET_RADIUS, FLOOR_THICKNESS, BASE_PROFILE_HEIGHT);
+	const floor = roundedPrism(bodyW, bodyL, CORNER_FILLET_RADIUS, floorThickness, BASE_PROFILE_HEIGHT);
 	let bin = Manifold.union([...bases, floor]);
 
 	// 2b. Magnet/screw holes

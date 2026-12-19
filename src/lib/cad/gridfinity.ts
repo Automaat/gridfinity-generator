@@ -21,8 +21,8 @@ import {
 	type HolePart,
 	type ScoopLayout,
 	wallCutLayout
-} from './divider-layout';
-import { HEX_RADIUS, hexPanelCutters, type HexPanelAxis, type HexPanelCutter } from './hex-lattice';
+} from './divider-layout.ts';
+import { HEX_RADIUS, hexPanelCutters, type HexPanelAxis, type HexPanelCutter } from './hex-lattice.ts';
 import {
 	BASE_PROFILE_HEIGHT,
 	BASE_PROFILE_LEVELS,
@@ -42,7 +42,7 @@ import {
 	standardLipCavityLevels,
 	type RectProfileLevel,
 	type SquareProfileLevel
-} from './gridfinity-spec';
+} from './gridfinity-spec.ts';
 
 function squareProfileSketch(level: SquareProfileLevel): Sketch {
 	const l = level;
@@ -299,8 +299,8 @@ function buildWallCut(
 		.extrude(2 * crossHalf) as Solid;
 }
 
-export function buildBin(p: BinParams): Solid {
-	const { bodyW, bodyL, innerW, innerL, wallBottom, wallHeight, topZ } = interiorBox(p);
+export function buildBin(p: BinParams, floorThickness = FLOOR_THICKNESS): Solid {
+	const { bodyW, bodyL, innerW, innerL, wallBottom, wallHeight, topZ } = interiorBox(p, floorThickness);
 	const cavityFillet = innerFillet(p.wallThickness);
 
 	// 1. Grid of unit bases. Every cell is the same lofted foot, so build it once
@@ -320,7 +320,7 @@ export function buildBin(p: BinParams): Solid {
 	// 2. Floor connecting all bases at BASE_PROFILE_HEIGHT
 	const floor = drawRoundedRectangle(bodyW, bodyL, CORNER_FILLET_RADIUS)
 		.sketchOnPlane('XY', BASE_PROFILE_HEIGHT)
-		.extrude(FLOOR_THICKNESS) as Solid;
+		.extrude(floorThickness) as Solid;
 
 	let bin = base!.fuse(floor) as Solid;
 

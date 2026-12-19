@@ -69,3 +69,25 @@ A slot runs along X with total length including both round ends.
 - Boolean inputs are planar profile IDs in one shared frame. Subtraction removes subsequent inputs from the first. A positive offset grows the outline. A negative offset shrinks it.
 - A planar object profile spans the object's full thickness. Extrusion starts at Z = 0. Sections and lofts reference planar profiles at strictly increasing local Z heights. For steps, each profile holds until the next level, with the last level marking the top. A loft interpolates between successive levels.
 - The runtime caps profiles and placed instances at 256 each, boolean operands at 16, section levels and rings at 32 each, vertices at 2,048 per ring and 8,192 per project, and expansion at 4,096 nodes per profile. Decoded trees are limited to 50,000 values and 16 levels of nesting. Operations are data only.
+
+## Build and export
+
+Send a validated project to the [CAD worker](../../src/lib/cad/worker.ts).
+The worker initializes Manifold for profile operations and loads OpenCascade
+only for STEP. The optional `options` fields are `magnetHoles`,
+`magnetCornersOnly` and `screwHoles`. All default to false.
+
+- `{ type: 'buildOrganizer', project }` returns `{ type: 'organizer', bin, inserts, objects }`. The bin is a render mesh. Each insert and each separate object overlay is an `{ id, mesh }` pair keyed by the planner's instance ID.
+- `exportOrganizerSTL` and `exportOrganizerSTEP` return the existing `exportSTL` and `exportSTEP` responses with a filename and Blob. Designs with loose inserts download as a ZIP with one file per printable part in assembled coordinates. Object overlays never enter the export.
+- For local Node 24 use, initialize `manifold-3d`, call `setup()` and `setBinManifold(module)` from [manifold-bin.ts](../../src/lib/cad/manifold-bin.ts). Call `setOC(await initOC())` from replicad and replicad-opencascadejs before STEP. Then use `previewOrganizer`, `organizerSTL` or `organizerSTEP` from [organizer-export.ts](../../src/lib/cad/organizer-export.ts). The lower-level builders return caller-owned solids. Call `.delete()` on each after use.
+
+The builders reject blocked plans. Inspect warnings before printing. A rack
+uses open ends along the longer channel axis. Cradles and V grooves use two
+spaced saddles. For a cylinder, stand a circular profile on edge and rotate
+its axis into the desired direction. Place point contacts on the underside.
+Finger reliefs cut the two Y edges of a pocket. Sections clear each lower
+profile all the way to the opening. Loft levels need corresponding contours
+with matching topology. Curved profiles use polygonal approximations.
+Inserts sit on the floor, with at least one wall thickness beneath their
+pocket and a sliding gap of max(0.25 mm, 0.75 × nozzle diameter) per side.
+Leave enough space around them to clear the shell and adjacent supports.

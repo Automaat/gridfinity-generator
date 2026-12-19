@@ -9,7 +9,7 @@ import { buildBin } from './gridfinity';
 import type { BinParams } from '$lib/stores/params';
 
 let ready: Promise<void> | null = null;
-function init(): Promise<void> {
+export function init(): Promise<void> {
 	if (!ready) {
 		ready = (async () => {
 			const OC = await opencascade({ locateFile: () => opencascadeWasm });
