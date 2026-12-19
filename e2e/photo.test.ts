@@ -76,18 +76,53 @@ test('rejects unsafe markup, requires explicit SVG scale and retains a side prof
 	expect(json.side[0][2]).toEqual([14, 7]);
 });
 
+test('clearing optional measurements restores calibrated exports', async ({ page }) => {
+	await vector(page, '<svg><rect width="40" height="20"/></svg>');
+	await page.getByRole('spinbutton', { name: 'SVG outline width' }).fill('80');
+	const width = page.getByRole('spinbutton', { name: 'Width (mm)', exact: true });
+	const height = page.getByRole('spinbutton', { name: 'Height (mm)', exact: true });
+	const thickness = page.getByLabel('Thickness (mm)');
+	await width.fill('90');
+	await height.fill('45');
+	await thickness.fill('12');
+	await expect(page.locator('output')).toHaveText('90.00 × 45.00 mm');
+	await width.clear();
+	await height.clear();
+	await thickness.clear();
+	await expect(page.locator('output')).toHaveText('80.00 × 40.00 mm');
+	const svg = await save(page, /Download outline/);
+	expect(svg).toContain('width="80mm" height="40mm"');
+	expect(svg).not.toContain('data-thickness-mm');
+	expect(JSON.parse(await save(page, /Save profiles/))).not.toHaveProperty('thickness');
+});
+
 test.describe('touch', () => {
 	test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
-	test('corrects corners and draws a manual outline with a known reference', async ({ page }) => {
+	test('drags a paper corner and taps to switch calibration', async ({ page }) => {
 		await photo(page, true);
-		const handle = page.locator('circle').first();
+		const editor = page.getByRole('img', { name: 'Outline editor' });
+		const handle = editor.locator('circle').first();
+		await expect(handle).toBeInViewport();
 		const position = await handle.boundingBox();
 		const x = position!.x + position!.width / 2, y = position!.y + position!.height / 2;
 		const session = await page.context().newCDPSession(page);
 		await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-		await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + 24, y: y + 20 }] });
+		// Slow down before release so Chromium doesn't interpret the drag as a fling.
+		for (let step = 1; step <= 12; step++) {
+			await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+			const fraction = 1 - (1 - step / 12) ** 2;
+			await session.send('Input.dispatchTouchEvent', {
+				type: 'touchMove', touchPoints: [{ x: x + 24 * fraction, y: y + 20 * fraction }]
+			});
+		}
 		await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 		await expect.poll(async () => (await handle.boundingBox())!.x).toBeGreaterThan(position!.x + 15);
+		await page.getByRole('button', { name: 'Reference line' }).tap();
+		await expect(page.getByLabel('Reference length')).toBeVisible();
+	});
+
+	test('draws a manual outline with a known reference', async ({ page }) => {
+		await photo(page, true);
 		await page.getByRole('button', { name: 'Reference line' }).tap();
 		await page.getByLabel('Reference length').fill('125');
 		await page.getByText('Apply scale').tap();

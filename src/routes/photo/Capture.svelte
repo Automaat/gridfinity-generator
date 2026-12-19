@@ -20,8 +20,8 @@
 	let selected = $state(0);
 	let contrast = $state(0);
 	let mm = $state<number>();
-	let width = $state<number>();
-	let height = $state<number>();
+	let width = $state<number | null>();
+	let height = $state<number | null>();
 	let paperScale = $state<number>();
 	let detected = $state(false);
 	let orientation = $state('auto');
@@ -35,7 +35,7 @@
 	});
 	const metric = $derived.by(() => {
 		if (busy || !scale || mode === 'draw') return;
-		try { return measure(rings, scale, width, height); } catch { return; }
+		try { return measure(rings, scale, width ?? undefined, height ?? undefined); } catch { return; }
 	});
 	$effect(() => { result = metric; });
 	const size = $derived(metric && bounds(metric));

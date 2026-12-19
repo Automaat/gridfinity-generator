@@ -6,7 +6,8 @@
 
 	const pl = $derived($language === 'pl');
 	let side = $state(false);
-	let thickness = $state<number>();
+	let thicknessInput = $state<number | null>();
+	const thickness = $derived(thicknessInput ?? undefined);
 	let topRings = $state<Ring[]>();
 	let sideRings = $state<Ring[]>();
 	const current = $derived(side ? sideRings : topRings);
@@ -42,7 +43,7 @@
 		<div hidden={!side}><Capture bind:result={sideRings} /></div>
 		<footer class="mt-4 flex flex-wrap items-end gap-3 rounded-xl border border-zinc-800 bg-zinc-900 p-4">
 			<label class="mr-auto grid gap-2">{pl ? 'Grubość (mm)' : 'Thickness (mm)'}
-				<input class="w-40 rounded-md bg-zinc-950 p-2.5" type="number" step="any" min="0.001" bind:value={thickness} placeholder={pl ? 'Opcjonalnie' : 'Optional'}/>
+				<input class="w-40 rounded-md bg-zinc-950 p-2.5" type="number" step="any" min="0.001" bind:value={thicknessInput} placeholder={pl ? 'Opcjonalnie' : 'Optional'}/>
 			</label>
 			<button class="border border-zinc-700" disabled={!valid || !topRings} onclick={() =>
 				download('profiles.json', 'application/json', JSON.stringify({ units: 'mm', rings: topRings, side: sideRings, thickness }))}>
