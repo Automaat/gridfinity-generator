@@ -30,7 +30,7 @@ sw.addEventListener('install', (event) => {
 		(async () => {
 			const cache = await caches.open(APP_CACHE);
 			// Per-asset add so a single 404 can't abort the whole install (unlike addAll).
-			await Promise.allSettled(APP_ASSETS.map((path) => cache.add(path)));
+			await Promise.allSettled([...APP_ASSETS, '/organizer'].map((path) => cache.add(path)));
 		})()
 	);
 });
@@ -50,7 +50,9 @@ sw.addEventListener('activate', (event) => {
 
 async function cacheFirst(cacheName: string, request: Request): Promise<Response> {
 	const cache = await caches.open(cacheName);
-	const cached = await cache.match(request);
+	// Module preloads send Origin, unlike precache requests. These same-origin
+	// content-hashed assets have identical bytes across CORS request modes.
+	const cached = await cache.match(request, { ignoreVary: new URL(request.url).pathname.startsWith('/_app/immutable/') });
 	if (cached) return cached;
 	const response = await fetch(request);
 	if (response.ok) await cache.put(request, response.clone());
@@ -62,6 +64,10 @@ sw.addEventListener('fetch', (event) => {
 	const url = new URL(event.request.url);
 	if (url.origin !== sw.location.origin) return; // only manage our own assets
 
+	if (event.request.mode === 'navigate' && url.pathname === '/organizer') {
+		event.respondWith(fetch(event.request).catch(() => cacheFirst(APP_CACHE, new Request(url.origin + '/organizer'))));
+		return;
+	}
 	if (url.pathname.endsWith('.wasm')) {
 		event.respondWith(cacheFirst(WASM_CACHE, event.request));
 		return;
