@@ -57,10 +57,14 @@ export function estimatePrint(p: BinParams): PrintEstimate {
 		volumeMm3 += p.dividersY * innerW * p.wallThickness * wallHeight * dividerFill;
 	}
 
+	return estimateVolume(volumeMm3, heightMm + effectiveProtrusion);
+}
+
+export function estimateVolume(volumeMm3: number, height: number): PrintEstimate {
 	const volumeCm3 = volumeMm3 / 1000;
 	const filamentGrams = volumeCm3 * PLA_DENSITY;
 	const filamentMeters = volumeMm3 / FILAMENT_CROSS_SECTION / 1000;
-	const layers = (heightMm + effectiveProtrusion) / 0.2;
+	const layers = height / 0.2;
 	const printTimeMinutes = Math.round(volumeCm3 * 8 + layers * 0.5);
 
 	return {

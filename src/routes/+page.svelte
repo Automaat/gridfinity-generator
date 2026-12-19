@@ -278,6 +278,9 @@
 {/snippet}
 
 {#snippet photoLink()}
+	<a href="/organizer" class="block border-b border-zinc-800 px-4 py-3 text-sm font-medium text-teal-300 hover:bg-zinc-800">
+		{$language === 'pl' ? 'Organizer na przedmioty' : 'Object organizer'} →
+	</a>
 	<a href="/photo" class="block border-b border-zinc-800 px-4 py-3 text-sm text-blue-400 hover:bg-zinc-800">
 		{$language === 'pl' ? 'Obrys ze zdjęcia lub SVG' : 'Trace a photo or SVG'} →
 	</a>
