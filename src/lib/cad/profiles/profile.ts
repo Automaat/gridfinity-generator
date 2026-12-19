@@ -26,7 +26,7 @@ export type Request =
 	| { axis: Axis; unit: Unit }
 	| { height: number };
 
-export type Reply = ProfileView | Section | { error: string };
+export type Reply = ProfileView | Section | { error: string; height?: number };
 
 export function fileFormat(file: File) {
 	if (!file.size || file.size > MAX_BYTES) throw new Error('size');

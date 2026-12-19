@@ -1,5 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { test, expect, type Page } from '@playwright/test';
+import init from 'manifold-3d';
+import { manifoldToStlBytes } from '../src/lib/cad/mesh-util';
 
 async function download(page: Page, name: string) {
 	const pending = page.waitForEvent('download');
@@ -10,6 +12,34 @@ async function download(page: Page, name: string) {
 test.beforeEach(async ({ page }) => {
 	await page.addInitScript(() => localStorage.setItem('gridfinity-language', 'en'));
 	await page.goto('/import-cad');
+});
+
+test('a complex section preserves the projection and kept cuts', async ({ page }) => {
+	const M = await init();
+	M.setup();
+	const { Manifold } = M;
+	const block = Manifold.cube([100, 100, 10]);
+	const tool = Manifold.cylinder(8, 10, 10, 4096);
+	const holes = [20, 50, 80].map(x => tool.translate(x, 50, 6));
+	const cutters = Manifold.union(holes);
+	const part = block.subtract(cutters);
+	const buffer = Buffer.from(manifoldToStlBytes(part));
+	for (const solid of [part, cutters, ...holes, tool, block]) solid.delete();
+	await page.getByLabel('Local model').setInputFiles({ name: 'cuts.stl', mimeType: 'model/stl', buffer });
+	await page.getByLabel('Model units').selectOption('mm');
+	await page.getByRole('button', { name: 'Import in mm' }).click();
+	await page.getByRole('button', { name: /Keep section/ }).click();
+	const z = page.getByLabel('Section height (mm)');
+	await z.fill('8');
+	await expect(page.getByRole('alert')).toContainText('complex');
+	await expect(page.getByText('100 × 100 × 10 mm')).toBeVisible();
+	await expect(page.getByLabel('Remove 5 mm')).toBeVisible();
+	const saved = JSON.parse(await download(page, 'Profiles JSON'));
+	expect(saved.sections).toMatchObject([{ height: 5 }]);
+	await z.fill('1');
+	const data = JSON.parse(await download(page, 'Profiles JSON'));
+	expect(data.sections).toMatchObject([{ height: 1 }, { height: 5 }]);
+	await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
 test('STL import stays local and exports aligned sections and a cut-out SVG', async ({ page }) => {

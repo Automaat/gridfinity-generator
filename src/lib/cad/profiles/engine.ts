@@ -14,6 +14,14 @@ export async function readStep(file: File) {
 	const { importSTEP } = await import('replicad');
 	const shape = await importSTEP(file);
 	try {
+		// A single large curved face can exhaust the triangle budget during meshing.
+		const box = shape.boundingBox;
+		try {
+			const span = Math.max(box.width, box.height, box.depth);
+			if (!Number.isFinite(span) || span > 1000) throw new Error('complex');
+		} finally {
+			box.delete();
+		}
 		const { vertices, triangles } = shape.mesh({ tolerance: 0.05, angularTolerance: 0.25 });
 		if (triangles.length > MAX_TRIANGLES * 3 || vertices.length > MAX_TRIANGLES * 9) {
 			throw new Error('complex');

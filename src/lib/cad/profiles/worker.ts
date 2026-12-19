@@ -33,6 +33,7 @@ self.addEventListener('message', async ({ data }: MessageEvent<Request>) => {
 	try {
 		self.postMessage(await handle(data));
 	} catch (error) {
-		self.postMessage({ error: error instanceof Error ? error.message : 'mesh' });
+		const message = error instanceof Error ? error.message : 'mesh';
+		self.postMessage('height' in data ? { error: message, height: data.height } : { error: message });
 	}
 });

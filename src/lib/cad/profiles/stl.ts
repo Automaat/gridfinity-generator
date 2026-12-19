@@ -23,14 +23,16 @@ function ascii(text: string) {
 		return value;
 	};
 	const vertices: number[] = [];
-	// Solid names may contain spaces. Only the rest of the header line is a name.
-	const skipName = () => {
+	// Some exporters put facets on the same line as the solid name.
+	const skipName = (header: boolean) => {
 		const end = text.indexOf('\n', tokens.lastIndex);
-		tokens.lastIndex = end < 0 ? text.length : end;
+		const limit = end < 0 ? text.length : end;
+		const facet = header ? text.slice(tokens.lastIndex, limit).search(/\bfacet\s+normal\s+[+\-.\d]/i) : -1;
+		tokens.lastIndex = facet < 0 ? limit : tokens.lastIndex + facet;
 	};
 	let token = next();
 	while (token === 'solid') {
-		skipName();
+		skipName(true);
 		while ((token = next()) === 'facet') {
 			if (vertices.length >= MAX_TRIANGLES * 9) throw new Error('complex');
 			expect('normal');
@@ -45,7 +47,7 @@ function ascii(text: string) {
 			expect('endfacet');
 		}
 		if (token !== 'endsolid') throw new Error('STL');
-		skipName();
+		skipName(false);
 		token = next();
 	}
 	if (token || !vertices.length) throw new Error('STL');
@@ -57,7 +59,10 @@ export async function readStl(file: File) {
 	const view = new DataView(buffer);
 	// Binary headers are arbitrary, including the word "solid".
 	const count = buffer.byteLength >= 84 ? view.getUint32(80, true) : 0;
-	const vertices = count && buffer.byteLength === 84 + 50 * count
+	const end = 84 + 50 * count;
+	const padded = count && end <= buffer.byteLength &&
+		new Uint8Array(buffer, end).every(b => b === 0 || b === 10 || b === 13 || b === 32);
+	const vertices = padded
 		? binary(view, count)
 		: ascii(new TextDecoder().decode(buffer).replaceAll('\r', '\n'));
 	const triangles = Uint32Array.from({ length: vertices.length / 3 }, (_, i) => i);

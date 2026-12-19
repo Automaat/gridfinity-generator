@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import init, { type ManifoldToplevel } from 'manifold-3d';
 import initOC from 'replicad-opencascadejs';
-import { setOC } from 'replicad';
+import { makeBaseBox, setOC } from 'replicad';
 import { loadProfile, readStep } from './engine';
 import { MAX_BYTES, MAX_TRIANGLES, profileSvg, type Ring } from './profile';
 
@@ -10,6 +10,7 @@ let M: ManifoldToplevel;
 beforeAll(async () => {
 	M = await init();
 	M.setup();
+	setOC(await initOC());
 }, 30000);
 
 function fixture(name: string) {
@@ -25,10 +26,7 @@ function area(rings: Ring[]) {
 
 describe('CAD profiles', () => {
 	it.each(['step-block.stl', 'step-block.step'])('aligns the projection and sections of %s', async (name) => {
-		const model = await loadProfile(M, fixture(name), async (file) => {
-			setOC(await initOC());
-			return readStep(file);
-		});
+		const model = await loadProfile(M, fixture(name));
 		try {
 			const view = model.orient('Z', 'mm');
 			expect(view.size).toEqual([20, 10, 9]);
@@ -76,6 +74,31 @@ describe('CAD profiles', () => {
 			expect(model.orient('Z', 'mm').size).toEqual([20, 10, 9]);
 		} finally {
 			model.dispose();
+		}
+	});
+
+	it('bounds STEP dimensions before tessellation, even for simple solids', async () => {
+		const box = makeBaseBox(1200, 5, 5);
+		try {
+			const file = new File([box.blobSTEP()], 'long.step');
+			await expect(readStep(file)).rejects.toThrow('complex');
+		} finally {
+			box.delete();
+		}
+	});
+
+	it('reads padded binary and whitespace-separated ASCII facets', async () => {
+		const ascii = await fixture('step-block.stl').text();
+		for (const file of [
+			new File([fixture('frame.stl'), '\r\n'], 'padded.stl'),
+			new File([ascii.replaceAll('\n', ' ')], 'compact.stl')
+		]) {
+			const model = await loadProfile(M, file);
+			try {
+				expect(model.orient('Z', 'mm').outline.length).toBeGreaterThan(0);
+			} finally {
+				model.dispose();
+			}
 		}
 	});
 

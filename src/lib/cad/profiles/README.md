@@ -20,7 +20,8 @@ browser, run the engine in a dedicated worker and terminate it when done.
   counterclockwise, holes clockwise. An empty section has no rings.
 - SVG exports the selected view at physical size. STEP curves are tessellated
   with a 0.05 mm linear tolerance and 0.25 radian angular tolerance.
-- Limits are 12 MiB, 75,000 STEP entities, 150,000 triangles, and 20,000
+- Limits are 12 MiB, 75,000 STEP entities, 1000 mm per STEP axis before
+  tessellation, 150,000 triangles, and 20,000
   vertices per profile. Use closed meshes with outward-facing triangles.
 
 The fixtures in `e2e/fixtures` are generated solids. The ASCII STL and STEP

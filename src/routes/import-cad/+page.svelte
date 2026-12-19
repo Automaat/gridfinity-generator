@@ -12,6 +12,8 @@
 		size: pl ? 'Wybierz niepusty plik do 12 MiB.' : 'Choose a non-empty file up to 12 MiB.',
 		format: pl ? 'Wybierz plik STL, STEP lub STP.' : 'Choose an STL, STEP or STP file.',
 		complex: pl ? 'Model jest zbyt złożony. Uprość geometrię.' : 'Model too complex. Simplify the geometry first.',
+		cut: pl ? 'Nie można obliczyć przekroju. Wybierz inną wysokość.' : 'Cannot compute this section. Choose another height.',
+		dense: pl ? 'Zbyt złożony przekrój. Wybierz inną wysokość.' : 'Section too complex. Choose another height.',
 		mesh: pl ? 'Sprawdź, czy siatka jest zamknięta i poprawnie zorientowana.' : 'Check that the mesh is closed and faces point outwards.',
 		STL: pl ? 'Nieprawidłowy lub niepełny plik STL.' : 'Invalid or truncated STL.',
 		STEP: pl ? 'Nie można odczytać bryły STEP.' : 'Unable to read a STEP solid.',
@@ -85,6 +87,7 @@
 	}
 
 	function move(z: number) {
+		error = '';
 		height = Number.isFinite(z) ? z : undefined;
 		section = undefined;
 		slicing = true;
@@ -105,7 +108,14 @@
 			clearTimeout(timer);
 			busy = false;
 			if ('error' in data) {
-				fail(data.error);
+				if (data.height === undefined) {
+					fail(data.error);
+				} else if (data.height !== height) {
+					slice();
+				} else {
+					section = undefined;
+					error = data.error === 'complex' ? 'dense' : 'cut';
+				}
 			} else if ('outline' in data) {
 				view = data;
 				height = data.size[2] / 2;
@@ -120,9 +130,9 @@
 	}
 
 	function download(svg: boolean) {
-		if (!view || !rings) return;
+		if (!view) return;
 		const { units, size, outline } = view;
-		const content = svg ? profileSvg(view, rings) : JSON.stringify({ units, axis: view.axis, size, outline, sections });
+		const content = svg ? profileSvg(view, rings ?? []) : JSON.stringify({ units, axis: view.axis, size, outline, sections });
 		const blob = new Blob([content], { type: svg ? 'image/svg+xml' : 'application/json' });
 		const link = document.createElement('a');
 		link.href = URL.createObjectURL(blob);
@@ -161,6 +171,9 @@
 						<option value="cm">cm</option><option value="in">{pl ? 'cale' : 'inches'}</option>
 					</select>
 				</label>
+				{#if step}
+					<p class="text-xs text-zinc-400">{pl ? 'Maksymalny wymiar STEP to 1000 mm na każdej osi.' : 'STEP dimensions are limited to 1000 mm per axis.'}</p>
+				{/if}
 				<label>{pl ? 'Oś skierowana w górę' : 'Up axis'}
 					<select bind:value={axis} onchange={clear}>
 						{#each axes as a}<option>{a}</option>{/each}
@@ -218,7 +231,7 @@
 					</svg>
 					<div class="flex flex-wrap gap-3">
 						<button class="primary" disabled={!rings?.length} onclick={() => download(true)}>{pl ? 'Pobierz SVG' : 'Download SVG'}</button>
-						<button disabled={!section} onclick={() => download(false)}>{pl ? 'Profile JSON' : 'Profiles JSON'}</button>
+						<button disabled={!section && !(error && pinned.length)} onclick={() => download(false)}>{pl ? 'Profile JSON' : 'Profiles JSON'}</button>
 					</div>
 					<p class="text-xs text-zinc-400">{pl ? 'SVG zawiera wybrany widok. JSON zawiera rzut oraz bieżący i zachowane przekroje.' : 'SVG saves the selected view. JSON includes the outline, current section and kept sections.'}</p>
 				{:else}
