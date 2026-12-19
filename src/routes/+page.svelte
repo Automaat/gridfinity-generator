@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
-	import { base } from '$app/paths';
+	import { asset } from '$app/paths';
 	import { params, baseplateParams, skadisParams, mode, serializeAll, deserializeAll } from '$lib/stores/params';
 	import { language, text } from '$lib/i18n';
 	import Viewer from '$lib/components/Viewer.svelte';
@@ -154,7 +154,7 @@
 
 	async function loadDefaultMesh() {
 		try {
-			const res = await fetch(`${base}/default-mesh.json`);
+			const res = await fetch(asset('default-mesh.json'));
 			if (!res.ok) return;
 			const d = await res.json();
 			// The worker may have answered first on a warm (cached WASM) load — don't

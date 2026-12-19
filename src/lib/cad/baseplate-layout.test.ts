@@ -112,7 +112,7 @@ describe('planBaseplate', () => {
 		for (const g of groups.values()) {
 			expect(g).toHaveLength(2);
 			expect(g.filter((s) => s.male)).toHaveLength(1);
-			expect(g.map((s) => s.bodyDir).toSorted()).toEqual([-1, 1]);
+			expect(g.map((s) => s.bodyDir).toSorted((a, b) => a - b)).toEqual([-1, 1]);
 		}
 	});
 

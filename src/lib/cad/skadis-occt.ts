@@ -2,8 +2,8 @@
 // skadis-manifold.ts in replicad; importing it pulls the ~4.6MB WASM, so the
 // worker dynamic-imports it on demand, exactly like occt.ts / baseplate-occt.ts.
 import { draw, drawCircle, drawRoundedRectangle, makeCompound, setOC, type Solid, type Sketch } from 'replicad';
-import opencascade from 'replicad-opencascadejs/src/replicad_single.js';
-import opencascadeWasm from 'replicad-opencascadejs/src/replicad_single.wasm?url';
+import opencascade from 'replicad-opencascadejs';
+import opencascadeWasm from 'replicad-opencascadejs/wasm?url';
 import type { SkadisParams } from '$lib/stores/params';
 import { planSkadis, outerDims, skadisAccessCutBoxes } from './skadis-layout';
 import { hexPanelCutters, hexPolygon, type HexPanelCutter } from './hex-lattice';
