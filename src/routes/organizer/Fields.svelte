@@ -2,11 +2,12 @@
 	import { language } from '$lib/i18n';
 	import type { Placement, Support } from '$lib/organizer/project';
 	import type { Selection } from '$lib/organizer/editor';
-	import { perSide } from '$lib/organizer/fit';
+	import { designedOpening, perSide } from '$lib/organizer/fit';
+	import type { PlannedItem } from '$lib/organizer/plan';
 
 
-	let { current, edit, sketch, savePrinter }: {
-		current: Selection; edit: (change: (v: Selection) => void) => void;
+	let { current, item, edit, sketch, savePrinter }: {
+		current: Selection; item: PlannedItem; edit: (change: (v: Selection) => void) => void;
 		sketch: () => void; savePrinter: () => void
 	} = $props();
 	const pl = $derived($language === 'pl');
@@ -14,7 +15,8 @@
 	const axes = ['x','y'] as const;
 	const corrections = $derived(axes.map(axis => {
 		const value = p.printer.compensation?.[axis];
-		return { axis, label: axis.toUpperCase(), value, reading: typeof value === 'object' ? value : undefined };
+		const designed = designedOpening(item, shape, support.kind, axis === 'x' ? 0 : 1);
+		return { axis, label: axis.toUpperCase(), value, designed, reading: typeof value === 'object' ? value : undefined };
 	}));
 	function correct(axis: typeof axes[number], value: number | { designed: number; measured: number }) {
 		edit(({p: draft}) => { (draft.printer.compensation ??= {})[axis] = value; });
@@ -204,11 +206,14 @@
 		{@render field(pl ? 'Dysza' : 'Nozzle',p.printer.nozzle,n => edit(s => s.p.printer.nozzle = n))}
 		{@render field(pl ? 'Min. ściana' : 'Minimum wall',p.printer.minWall,n => edit(s => s.p.printer.minWall = n))}
 	</div>
-	<p>{pl ? 'Korekta na stronę (mm) zwiększa lub zmniejsza luz każdego gniazda. Wpisz ją ręcznie lub porównaj szerokość otworu w modelu i na wydruku.'
-		: 'Correction per side (mm) adjusts clearance on every seat. Enter it directly or compare the designed and printed opening.'}</p>
-	{#each corrections as {axis,label,value,reading}}
+	<p>{pl ? 'Korekta na stronę (mm) zmienia luz wokół przedmiotów. Luz między wkładem a pojemnikiem pozostaje stały. Porównaj otwór w modelu i na wydruku.'
+		: 'Correction per side (mm) adjusts object clearance. The insert-to-bin gap stays fixed. Compare the designed and printed opening.'}</p>
+	{#each corrections as {axis,label,value,designed,reading}}
 		{@render field((pl ? 'Korekta na stronę ' : 'Correction per side ')+label, +perSide(value).toFixed(6), n => correct(axis,n))}
-		{#key value}
+		{#if reading}
+			<p>{pl ? 'Ostatni pomiar' : 'Last reading'} {label} · {reading.designed} → {reading.measured} mm</p>
+		{/if}
+		{#key item}
 			<form onsubmit={e => {
 				e.preventDefault();
 				const data = new FormData(e.currentTarget);
@@ -216,9 +221,9 @@
 			}}>
 				<div class="numbers">
 					<label>{pl ? 'Model' : 'Designed'} {label}
-						<input type="number" name="designed" required step="any" min="0.001" max="10000" value={reading?.designed}/></label>
+						<input type="number" name="designed" required step="any" min="0.001" max="10000" value={designed}/></label>
 					<label>{pl ? 'Wydruk' : 'Measured'} {label}
-						<input type="number" name="measured" required step="any" min="0.001" max="10000" value={reading?.measured}/></label>
+						<input type="number" name="measured" required step="any" min="0.001" max="10000"/></label>
 				</div>
 				<button type="submit">{pl ? 'Zastosuj pomiar' : 'Apply measurement'} {label}</button>
 			</form>

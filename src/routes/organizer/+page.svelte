@@ -347,7 +347,8 @@
 					},Math.max(0,index-1))}>{pl ? 'Usuń' : 'Remove'}</button>
 					<label><input type="checkbox" disabled={busy === 'optimize'} value={current.placement.id} bind:group={locked} onchange={() => layouts = undefined}/>{pl ? 'Zablokuj układ' : 'Lock for ranking'}</label>
 				</div>
-				<Fields {current} {edit} sketch={() => open('edit')} savePrinter={() => library.open('printer')}/>
+				<Fields {current} item={plan.items.find(i => i.placement === current.placement.id)!}
+					{edit} sketch={() => open('edit')} savePrinter={() => library.open('printer')}/>
 			</aside>
 		</div>
 	</div>

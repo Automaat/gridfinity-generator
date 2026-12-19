@@ -155,7 +155,11 @@ node src/local/main.ts export --dir designs '{"file":"pla.json","format":"stl","
 
 The correction is (designed opening − measured opening) / 2 per side.
 Use the actual CAD opening of the printed sample, including any previous
-correction. The new value replaces the old one. A direct signed value
+correction. The editor suggests the current opening for aligned rectangular
+seats and the cross-slot width for upright rectangular drives. A blank
+field needs a dimension from the exported model. Measure only between
+parallel walls. The previous reading is shown separately. The new value
+replaces the old one. A direct signed value
 such as `{"x":0.05,"y":0.1}` replaces measurements for those axes.
 Positive values enlarge openings, negative values reduce them. A negative
 net clearance blocks CAD. The returned `compensationPerSide` is [X,Y].
@@ -164,8 +168,10 @@ changes which correction applies. Avoid double correction in the slicer.
 
 Reprint the sample and check the fit before the full export. Use
 `placement.clearance` for the desired play of one item. The printer
-correction applies to all placements without changing the stored object
-dimensions, Z clearance or grid pitch. Recheck all neighbours. Software
+correction adjusts object clearance across placements without changing
+the stored object dimensions, Z clearance or grid pitch. The insert sample
+checks the object opening only. The insert-to-socket gap stays at the
+larger of 0.25 mm and 0.75 × nozzle diameter per side. Recheck all neighbours. Software
 checks cover geometry, clearance envelopes and file interchange. Only
 a physical print can confirm shrinkage, surface finish, friction, actual
 grip and tipping resistance. Check deep seats, stepped contacts and

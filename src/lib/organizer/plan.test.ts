@@ -4,10 +4,34 @@ import mixed from '../../../examples/organizers/mixed.json';
 import pliers from '../../../examples/organizers/stepped-pliers.json';
 import { parseProject } from './project.ts';
 import { planProject } from './plan.ts';
+import { designedOpening } from './fit.ts';
 
 function example(input: unknown = drives) {
 	return parseProject(JSON.stringify(input));
 }
+
+it('suggests corrected parallel spans and leaves open ends and uncertain outlines blank', () => {
+	const p = example();
+	const row = p.placements[0]!;
+	p.printer.compensation = { x: 0.1, y: 0.2 };
+	const openings = () => {
+		const item = planProject(p).items[0]!;
+		return ([0,1] as const).map(i => designedOpening(item,p.profiles[0]!,p.supports[0]!.kind,i));
+	};
+	expect(openings()).toEqual([undefined,14]);
+	row.rotation = 90;
+	expect(openings()).toEqual([13.8,undefined]);
+	row.pose = { kind:'flat' };
+	p.supports[0] = { id:row.support,kind:'pocket' };
+	expect(openings()).toEqual([81.2,116.7]);
+	row.rotation = 30;
+	expect(openings()).toEqual([undefined,undefined]);
+	row.rotation = 0;
+	row.insertion = [0.1,0,-1];
+	expect(openings()).toEqual([undefined,undefined]);
+	const tool = example(pliers);
+	expect(designedOpening(planProject(tool).items[0]!,tool.profiles[2]!,'stepped',0)).toBeUndefined();
+});
 
 function block() {
 	const project = example();
