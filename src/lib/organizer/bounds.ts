@@ -80,9 +80,17 @@ export function objectBounds(profiles: Profile[]) {
 		const outline = planar(object.profile);
 		const bounds = union(measured, { min: outline.min, max: [outline.max[0], outline.max[1], height] });
 		const oversized = span(bounds).some((n, i) => n > object.size[i]! + epsilon);
+		// Inscribed boxes prove collisions without treating empty corners as material.
+		let core: Bounds | undefined;
+		if ('width' in profile || 'radius' in profile) {
+			const [w, d] = span(outline);
+			const scale = profile.kind === 'rectangle' ? 1 : profile.kind === 'hexagon' ? 0.5 : Math.SQRT1_2;
+			const [x, y] = profile.center ?? [0, 0];
+			core = box([x, y, height / 2], [w * scale, d * scale, height]);
+		}
 		const solidBox = profile.kind === 'rectangle' && !oversized &&
 			profile.width === object.size[0] && profile.depth === object.size[1];
-		return { bounds, oversized, solidBox };
+		return { bounds, oversized, solidBox, core };
 	};
 }
 
@@ -116,6 +124,10 @@ function projectedSize(rows: Transform['rows'], size: Vector): Vector {
 
 export function projectBox(t: Transform, local: Vector, size: Vector): Bounds {
 	return box(transformPoint(t, local), projectedSize(t.rows, size));
+}
+
+export function projectBounds(t: Transform, b: Bounds): Bounds {
+	return projectBox(t, midpoint(b), span(b));
 }
 
 export function place(p: Placement, object: PhysicalObject, local: Bounds, position: Point, bottom: number) {

@@ -3,7 +3,7 @@ import {
 	lipProfileHeight, lipProtrusion, nominalHeight
 } from '../cad/gridfinity-spec.ts';
 import {
-	axes, epsilon, expand, intersects, objectBounds, place, projectBox, transformPoint, union, xy,
+	axes, epsilon, expand, intersects, objectBounds, place, projectBounds, projectBox, transformPoint, union, xy,
 	type Bounds, type Vector
 } from './bounds.ts';
 import type { Point, Project } from './project.ts';
@@ -56,6 +56,8 @@ function expandItems(project: Project, rimZ: number, top: number) {
 			const keepOuts = (object.keepOuts ?? []).map(k => ({
 				name: k.name, bounds: projectBox(transform, k.center, k.size)
 			}));
+			const occupiedTop = Math.max(bounds.max[2], ...keepOuts.map(k => k.bounds.max[2]));
+			const core = placed.aligned && local.core ? projectBounds(transform, local.core) : undefined;
 			const clearance = expand(bounds, p.clearance);
 			const grip = expand(clearance, p.grip);
 			const path = slope ?? [0, 0];
@@ -66,7 +68,7 @@ function expandItems(project: Project, rimZ: number, top: number) {
 			const envelope = keepOuts.reduce((b, k) => union(b, sweep(k.bounds, path, top)), access);
 			return {
 				id: p.id + ':' + copy, placement: p.id, copy, position, object: p.object, support: p.support,
-				profile: object.profile, ...placed, points, keepOuts, clearance, grip, slope, channel, passage,
+				profile: object.profile, ...placed, points, keepOuts, occupiedTop, core, clearance, grip, slope, channel, passage,
 				envelope, localBounds: local.bounds, exact: placed.aligned && local.solidBox, oversized: local.oversized
 			};
 		});
@@ -113,7 +115,8 @@ type Report = (code: Code, remedy: string, items: PlannedItem[], uncertain?: boo
 function checkPair(a: PlannedItem, b: PlannedItem, minWall: number, report: Report) {
 	const uncertain = !a.exact || !b.exact;
 	if (intersects(a.bounds, b.bounds)) {
-		report('collision', 'Separate the objects or change their orientation.', [a, b], uncertain);
+		const proven = a.core && b.core && intersects(a.core, b.core);
+		report('collision', 'Separate the objects or change their orientation.', [a, b], uncertain && !proven);
 	}
 	const gap = xy.map(i => Math.max(0, a.channel.min[i] - b.channel.max[i], b.channel.min[i] - a.channel.max[i]));
 	if (Math.hypot(...gap) < minWall - epsilon) {
@@ -126,9 +129,8 @@ function checkPair(a: PlannedItem, b: PlannedItem, minWall: number, report: Repo
 
 function checkPath(a: PlannedItem, b: PlannedItem, report: Report) {
 	const slope = a.slope ?? [0, 0];
-	const top = Math.max(b.bounds.max[2], ...b.keepOuts.map(k => k.bounds.max[2]));
 	const hits = (moving: Bounds, obstacle: Bounds) =>
-		intersects(moving, obstacle, slope, Math.max(0, top - moving.min[2]));
+		intersects(moving, obstacle, slope, Math.max(0, b.occupiedTop - moving.min[2]));
 	const uncertain = !a.exact || !b.exact;
 	if (hits(a.clearance, b.bounds)) {
 		report('withdrawal', 'Change the insertion direction or move the obstructing item.', [a, b], uncertain);
@@ -156,7 +158,7 @@ export function planProject(project: Project) {
 	const grid = bin.grid === 'auto' ? autoGrid(items, inset, radius) : bin.grid;
 	const binSize: Vector = [bodySize(grid[0]), bodySize(grid[1]), top];
 	const opening: Point = [binSize[0] - 2 * inset, binSize[1] - 2 * inset];
-	const occupiedHeight = Math.max(top, ...items.map(i => i.bounds.max[2]));
+	const occupiedHeight = Math.max(top, ...items.map(i => i.occupiedTop));
 	const diagnostics: Diagnostic[] = [];
 	const report: Report = (code, remedy, affected, uncertain = false) => {
 		diagnostics.push({
@@ -191,8 +193,12 @@ export function planProject(project: Project) {
 			report('floor', 'Reduce pocket depth or add height units to preserve the floor.', affected);
 		}
 		if (!inside(item.passage, opening, radius)) {
+			const outside = xy.some(i => item.bounds.min[i] > opening[i] / 2 ||
+				item.bounds.max[i] < -opening[i] / 2);
+			const straightWall = item.core && !item.oversized && xy.some(i =>
+				reach(item.clearance, i) > opening[i] / 2 + epsilon);
 			report('opening', 'Increase the grid or move the withdrawal path inward from the rim.', affected,
-				!item.exact || !!item.slope?.some(n => n !== 0));
+				!outside && !straightWall && (!item.exact || !!item.slope?.some(n => n !== 0)));
 		} else if (!inside(item.envelope, opening, radius)) {
 			const connector = item.keepOuts.find(k => !inside(sweep(k.bounds, item.slope ?? [0, 0], top), opening, radius));
 			if (connector) report('keep-out', 'Move ' + connector.name + ' clear of the wall and lip.', affected, !item.aligned);
@@ -202,9 +208,11 @@ export function planProject(project: Project) {
 		if (item.bounds.max[2] + relief <= rimZ + epsilon) {
 			report('grip', 'Use a shallower pocket or add a finger relief to expose the object.', affected);
 		}
-		if (drawer && item.bounds.max[2] > drawer[2] + epsilon) {
-			report('drawer-height', 'Lay the object flat, change its standing edge or lower the seat.', affected,
-				!item.aligned || item.oversized);
+		if (drawer && item.occupiedTop > drawer[2] + epsilon) {
+			const connector = item.keepOuts.find(k => k.bounds.max[2] > drawer[2] + epsilon);
+			report('drawer-height', connector ? 'Lower the seat or reposition ' + connector.name + ' below the drawer ceiling.'
+				: 'Lay the object flat, change its standing edge or lower the seat.', affected,
+				!item.aligned || (item.oversized && !connector));
 		}
 		if (support.kind === 'points') {
 			const outside = support.points.some(v => axes.some(i =>

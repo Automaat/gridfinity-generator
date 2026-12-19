@@ -47,10 +47,43 @@ describe('organizer plan', () => {
 		row.rotation = 90;
 		const plan = planProject(project);
 		expect(plan.items[0]!.size).toEqual([80, 12.6, 115.3]);
-		expect(plan.occupiedHeight).toBeCloseTo(125.101);
+		expect(plan.items[0]!.bounds.max[2]).toBeCloseTo(125.101);
+		expect(plan.occupiedHeight).toBeCloseTo(125.451);
 		expect(plan.fit).toBe('blocked');
 		expect(plan.diagnostics.filter(d => d.code === 'drawer-height').flatMap(d => d.instances))
 			.toEqual(['row:0', 'row:1', 'row:2', 'row:3']);
+	});
+
+	it('blocks definite overlaps and outside placements even with rounded corners', () => {
+		const project = example();
+		project.bin.grid = [3, 2];
+		const row = project.placements[0]!;
+		row.quantity = 1;
+		row.position = [500, 0];
+		expect(planProject(project).fit).toBe('blocked');
+		row.position = [0, 0];
+		row.quantity = 2;
+		row.step = [0, 1];
+		expect(planProject(project).diagnostics).toContainEqual(
+			expect.objectContaining({ code: 'collision', severity: 'error' })
+		);
+	});
+
+	it('reserves the connector above the seated object when closing the drawer', () => {
+		const project = example();
+		project.drawer = [350, 420, 45];
+		const row = project.placements[0]!;
+		row.quantity = 1;
+		row.position = [0, 0];
+		row.pose = { kind: 'flat' };
+		row.pocketDepth = 7;
+		row.grip = [0, 0, 0];
+		project.objects[0]!.keepOuts = [{ name: 'USB', center: [0, 0, 32.6], size: [8, 14, 40] }];
+		const plan = planProject(project);
+		expect(plan.occupiedHeight).toBeCloseTo(79.401);
+		expect(plan.diagnostics).toContainEqual(expect.objectContaining({
+			code: 'drawer-height', severity: 'error', instances: ['row:0']
+		}));
 	});
 
 	it('keeps fixed mixed items and a second SSD beside the rotated cable', () => {
