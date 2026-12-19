@@ -50,6 +50,41 @@ for (const d of plan.diagnostics) console.log(d.severity, d.instances, d.remedy)
 - `occupiedHeight` includes the bin, seated objects and connector keep-outs. Drawer fit assumes removal with the drawer open. The planner checks straight withdrawal opposite the insertion vector until the moving envelope clears each obstacle. The example drives occupy 89.801 mm on their long edges. Change the pose to `short-edge` and rotation to 90° for a drive height of 125.101 mm and 125.451 mm including USB clearance, too tall for the 105 mm drawer.
 - `fits` means the checked envelopes clear all constraints. `uncertain` means a conservative warning needs inspection. `blocked` means at least one error. Diagnostics identify the objects and individual copies. Bounds include measured size and profile extents. Tilt, irregular profiles and operations such as subtraction can overestimate occupied space. Point contacts use the projected box centre as a mass estimate. A tall object seated less than a quarter of its height triggers a tipping warning. Final contact, exact profile cuts, finger relief geometry and printability still require CAD verification.
 
+## Rank layouts
+
+Pass a validated project to [optimizeProject](../../src/lib/organizer/optimize.ts).
+Each suggestion contains an independent, editable v1 project. Locks are
+placement IDs for this search only. A lock fixes every copy in its pattern.
+
+```js
+import { optimizeProject } from './src/lib/organizer/optimize.ts';
+
+const result = optimizeProject(project, { objective: 'drawer-fit', locked: [], limit: 5 });
+for (const a of result.alternatives) {
+  console.log(a.grid, a.gridArea, a.occupiedHeight, a.materialMm3, a.tradeoffs);
+}
+if (!result.alternatives.length) console.log(result.remedies);
+```
+
+- `compact` (default) minimizes grid area in cells. `drawer-fit` minimizes occupied height in mm. Every objective checks the drawer and printer limits.
+- `accessible` maximizes spare horizontal space between removal envelopes and neighbouring objects or opening edges. `stable` favors wide, deeply seated objects relative to their height. Inspect any tipping warnings in `diagnostics` before printing.
+- `lightweight` minimizes estimated stock volume in mm³. The comparison includes a rectangular shell and floor plus `supportMm3` for posts, rails, contours, inserts or pocket stock. Bounding boxes approximate irregular profiles. Use the finished mesh for slicing.
+- `stackable` requires a lip and keeps objects, vertical clearance and connectors below its base. It can deepen unlocked seats when the floor and finger access allow it. Other objectives preserve pocket depth.
+
+The search tries the input layout first, then packs rows and shelves with
+flat and edge poses, retaining a supplied tilt as an option. It varies
+rotation, position and repeat spacing while preserving support, quantity
+and insertion direction. When an object changes pose or swaps horizontal
+axes, the larger X/Y grip and clearance values apply on both axes to keep
+the original world minima and protect the rotated faces. Vertical allowances
+stay unchanged. The search rejects uncertain clearance and
+contact conflicts. `limit` ranges from 1 to 12. `maxCandidates` ranges from
+1 to 256 and defaults to 96. The search lowers this budget for many copies
+or connectors. `evaluated` counts distinct full layouts checked, excluding
+probes for up to 12 orientations per unlocked placement. Stacking can
+double this to 24 probes when deeper seats need another check. An
+empty result means no layout passed within this search.
+
 ## Coordinate system
 
 - Use millimetres, degrees and a right-handed frame. The bin footprint is centered on [0, 0]. X runs right, Y toward the back and Z up from the print bed.
