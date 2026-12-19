@@ -10,11 +10,12 @@ import type { BinParams } from '$lib/stores/params';
 import {
 	LABEL_TAB_DEPTH,
 	LABEL_TAB_HEIGHT,
-	WALL_BOTTOM,
+	BASE_PROFILE_HEIGHT,
+	FLOOR_THICKNESS,
 	bodySize,
 	gridHoleSites,
 	nominalHeight
-} from './gridfinity-spec';
+} from './gridfinity-spec.ts';
 
 export {
 	BASE_PROFILE_HEIGHT,
@@ -22,7 +23,7 @@ export {
 	GRID_UNIT,
 	HEIGHT_UNIT,
 	TOLERANCE
-} from './gridfinity-spec';
+} from './gridfinity-spec.ts';
 
 export function clamp(v: number, min: number, max: number): number {
 	return Math.min(max, Math.max(min, v));
@@ -95,11 +96,11 @@ export interface InteriorBox {
 
 // Interior dimensions in model space, matching the CAD builders. Used by the
 // gizmos to place drag handles and dimension lines on the rim.
-export function interiorBox(p: BinParams): InteriorBox {
+export function interiorBox(p: BinParams, floor = FLOOR_THICKNESS): InteriorBox {
 	const bodyW = bodySize(p.width);
 	const bodyL = bodySize(p.length);
 	const heightMm = nominalHeight(p.height);
-	const wallBottom = WALL_BOTTOM;
+	const wallBottom = BASE_PROFILE_HEIGHT + floor;
 	const wallHeight = Math.max(0, heightMm - wallBottom);
 	return {
 		bodyW,
