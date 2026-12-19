@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "units": "mm",
+  "bin": {
+    "grid": "auto",
+    "heightUnits": 5,
+    "wall": 1.6,
+    "floor": 2,
+    "lip": true
+  },
+  "printer": {
+    "bed": [256, 256, 256],
+    "nozzle": 0.4,
+    "minWall": 1.2
+  },
+  "drawer": [350, 420, 105],
+  "profiles": [
+    {
+      "id": "outline",
+      "kind": "polygon",
+      "rings": [
+        [
+          [-82, -20],
+          [-5, -8],
+          [10, -15],
+          [82, -4],
+          [82, 4],
+          [10, 15],
+          [-5, 8],
+          [-82, 20],
+          [-82, 11],
+          [-20, 0],
+          [-82, -11]
+        ]
+      ]
+    },
+    {
+      "id": "pivot",
+      "kind": "circle",
+      "radius": 12
+    },
+    {
+      "id": "tool",
+      "kind": "sections",
+      "sections": [
+        {
+          "z": 0,
+          "profile": "pivot"
+        },
+        {
+          "z": 4,
+          "profile": "outline"
+        },
+        {
+          "z": 14,
+          "profile": "pivot"
+        },
+        {
+          "z": 18,
+          "profile": "pivot"
+        }
+      ]
+    }
+  ],
+  "objects": [
+    {
+      "id": "pliers",
+      "name": "Stepped pliers",
+      "size": [164, 40, 18],
+      "profile": "tool"
+    }
+  ],
+  "supports": [
+    {
+      "id": "steps",
+      "kind": "stepped"
+    }
+  ],
+  "placements": [
+    {
+      "id": "slot-0",
+      "object": "pliers",
+      "support": "steps",
+      "position": [0, 0],
+      "quantity": 1,
+      "rotation": 0,
+      "pose": {
+        "kind": "flat"
+      },
+      "insertion": [0, 0, -1],
+      "clearance": [0.5, 0.5, 0.25],
+      "grip": [0, 2, 12],
+      "pocketDepth": 12
+    }
+  ]
+}

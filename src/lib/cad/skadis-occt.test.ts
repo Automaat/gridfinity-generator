@@ -49,8 +49,8 @@ vi.mock('replicad', () => ({
 	makeCompound: vi.fn<(shapes: MockSolid[]) => MockSolid>(() => mockSolid()),
 	setOC: vi.fn<() => void>(() => undefined)
 }));
-vi.mock('replicad-opencascadejs/src/replicad_single.js', () => ({ default: vi.fn<() => Promise<object>>(async () => ({})) }));
-vi.mock('replicad-opencascadejs/src/replicad_single.wasm?url', () => ({ default: 'replicad.wasm' }));
+vi.mock('replicad-opencascadejs', () => ({ default: vi.fn<() => Promise<object>>(async () => ({})) }));
+vi.mock('replicad-opencascadejs/wasm?url', () => ({ default: 'replicad.wasm' }));
 // Keep the real hex math but spy on hexPanelCutters so a test can assert the faceH passed
 // for each panel (the structural replicad mock can't measure geometry).
 vi.mock('./hex-lattice', async (importOriginal) => {
