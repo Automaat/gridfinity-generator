@@ -211,6 +211,9 @@
 			{t.skadis}
 		</button>
 	</div>
+	<a href="/import-cad" class="mt-2 block text-center text-xs text-blue-400 hover:underline">
+		{$language === 'pl' ? 'Importuj profil STL lub STEP' : 'Import STL or STEP profile'} →
+	</a>
 </div>
 
 {#if $mode === 'baseplate'}

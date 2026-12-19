@@ -119,7 +119,6 @@ test.describe('3d viewer', () => {
 	test('shows generating overlay on load', async ({ page }) => {
 		await page.goto('/');
 		// The "Generating..." text may appear briefly on load
-		const overlay = page.getByText('Generating...');
 		// Just verify the viewer area exists (canvas renders)
 		await expect(page.locator('main')).toBeVisible();
 	});
