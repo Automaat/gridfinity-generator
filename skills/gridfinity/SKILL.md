@@ -1,0 +1,15 @@
+---
+name: gridfinity
+description: Design and revise Gridfinity organizers for measured objects, calibrated photos and irregular tools using the local Gridfinity Generator CLI or stdio MCP. Check fit and produce editable v1 projects, previews and printable STL or STEP files.
+---
+
+# Gridfinity organizers
+
+Use the configured Gridfinity MCP tools or run `node src/local/main.ts COMMAND --dir DIRECTORY` from the generator checkout with a JSON request on stdin. See [requests and setup](../../examples/organizers/local.md) and [v1 projects](../../examples/organizers/README.md). Work in a dedicated directory and choose a new output basename for each requested artifact.
+
+- Establish measured XYZ dimensions in mm, quantity, orientation, removal direction, connector space, drawer interior and printer bed. Identify assumptions in the result. Keep the physical objects separate from their supports.
+- Start from the closest sample or `open` a supplied file or relative editor link. Send a complete v1 `project` to `design`. Use `add_object` to append an object and placement. Preserve stable IDs and measurements during corrections.
+- For four drives, use the repeated row in `four-drives.json`. Compare long-edge with short-edge rotated 90°. Check occupied height including connectors. For mixed drives and cable use `mixed.json` and preserve finger space. For irregular tools use `stepped-pliers.json` or `trace` a calibrated local photo. Confirm profile dimensions and measured thickness. Keep traced silhouettes as separate profiles.
+- Give each photo a distinct `prefix` when tracing multiple tools for the same project.
+- Run `validate`. Inspect `fit`, diagnostics and remedies even when `ok` is true. Fix blocked layouts before CAD. Flag uncertainty or tipping warnings. Use `optimize` with the requested objective and locked placement IDs to compare variants. Revalidate the chosen project without relaxing measured constraints.
+- Inspect a `preview` and run `estimate` before printing. Check object orientation, clearance, grip and support locations. Export only requested formats. Use ZIP for separate inserts. Return the editable JSON file or editor link, bin dimensions, occupied height, assumptions, warnings and artifact paths. Treat estimates as approximate.

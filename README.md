@@ -2,6 +2,9 @@
 
 See the [editable organizer project format](examples/organizers/README.md)
 for the versioned schema, Node and browser validation, and example designs.
+Use the [local CLI and stdio MCP server](examples/organizers/local.md) or
+the [Gridfinity agent skill](skills/gridfinity/SKILL.md) to plan, preview
+and export organizers without a browser.
 
 Everything you need to build a Svelte project, powered by [`sv`](https://github.com/sveltejs/cli).
 

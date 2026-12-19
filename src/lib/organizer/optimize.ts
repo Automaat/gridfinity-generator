@@ -7,7 +7,7 @@ import { compare, measure, objectives, type Alternative } from './ranking.ts';
 
 export type { Alternative, Objective } from './ranking.ts';
 
-const optionsSchema = z.strictObject({
+export const optionsSchema = z.strictObject({
 	objective: z.enum(objectives).default('compact'),
 	locked: z.array(z.string()).max(256).default([]),
 	limit: z.int().min(1).max(12).default(5),
