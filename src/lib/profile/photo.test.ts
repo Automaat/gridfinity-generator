@@ -13,6 +13,18 @@ function fixture(width: number, height: number, pixel: (x: number, y: number) =>
 }
 
 describe('photo capture', () => {
+	it.each([0, 6, 8])('keeps a small object separate from ±%i levels of paper noise', noise => {
+		let seed = 12345;
+		const image = fixture(420, 594, (x, y) => {
+			if (x >= 160 && x < 240 && y >= 240 && y < 270) return 30;
+			seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+			return 245 + noise * (2 * seed / 2 ** 32 - 1);
+		});
+		const outlines = measure(trace(image), 0.5);
+		expect(outlines).toHaveLength(1);
+		expect(bounds(outlines)).toMatchObject({ width: 40, height: 15 });
+	});
+
 	it('isolates two objects from paper and an attached shadow at known scale', () => {
 		const image = fixture(250, 337, (x, y) => {
 			if (x < 20 || x >= 230 || y < 20 || y >= 317) return 50;
@@ -81,7 +93,20 @@ describe('metric profiles', () => {
 		expect(shapes).toHaveLength(2);
 		expect(bounds(shapes).width).toBe(29);
 	});
+	it('extracts only geometry from a plain Inkscape SVG', () => {
+		const shapes = readSvg(`<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+			<svg version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:svg="http://www.w3.org/2000/svg">
+				<defs id="defs1" />
+				<g id="layer1"><rect style="fill:#000000;stroke:none" width="50" height="30" x="20" y="20"/></g>
+			</svg>`);
+		expect(shapes).toEqual([[[20, 20], [70, 20], [70, 50], [20, 50]]]);
+	});
+
 	it.each(['', '<!DOCTYPE svg><svg/>', '<svg><script/></svg>', '<svg><image href="https://invalid"/></svg>',
+		'<svg><rect style="fill:url(https://invalid)" width="50" height="30"/></svg>',
+		'<svg><defs><circle r="8"/></defs><circle r="2"/></svg>',
+		'<svg><rect style="transform:scale(2)" width="50" height="30"/></svg>',
+		'<svg xmlns:svg="https://invalid"><circle r="2"/></svg>',
 		'<svg onload="bad()"><circle r="1"/></svg>', '<svg><rect width="0" height="5"/></svg>',
 		'<svg><polygon points="0,0 1,1"/></svg>', '<svg><path d="M0 0 L1 5 5 7"/></svg>',
 		'<svg><path d="M0 0L10 0 1 1e500Z"/></svg>', '<svg><circle r="1"/>'

@@ -68,25 +68,46 @@ function shape(name: string, attrs: Record<string, string>): Ring[] {
 	}
 }
 
+const svgNamespace = 'http://www.w3.org/2000/svg';
+
+function paintOnly(style: string) {
+	return style.split(';').every(declaration => {
+		const text = declaration.trim();
+		return !text || /^(?:fill|stroke|stroke-width|fill-opacity|stroke-opacity|opacity)\s*:\s*[#a-zA-Z0-9.%+-]+$/.test(text);
+	});
+}
+
 /** Extract numeric contours only. Never render, resolve resources or infer physical scale. */
 export function readSvg(source: string): Ring[] {
 	if (source.length > 512000 || /<!DOCTYPE/i.test(source)) invalid();
 	const parser = new SaxesParser();
 	let depth = 0, points = 0;
+	let inDefs = false;
 	const rings: Ring[] = [];
 	parser.on('processinginstruction', invalid);
 	parser.on('doctype', invalid);
 	parser.on('cdata', invalid);
 	parser.on('text', text => { if (text.trim()) invalid(); });
-	parser.on('closetag', () => { depth--; });
+	parser.on('closetag', () => {
+		inDefs = false;
+		depth--;
+	});
 	parser.on('opentag', ({ name, attributes }) => {
-		if (++depth > 16) invalid();
+		// Inkscape adds an empty definitions container even for plain geometry.
+		if (inDefs || ++depth > 16) invalid();
 		for (const [key, value] of Object.entries(attributes)) {
+			if (depth === 1 && key === 'version' && /^(1\.0|1\.1|2\.0)$/.test(value)) continue;
+			if (depth === 1 && key === 'xmlns:svg' && value === svgNamespace) continue;
+			if (key === 'style' && paintOnly(value)) continue;
 			if (!/^(xmlns|id|fill|stroke|stroke-width|viewBox|width|height|points|d|x|y|cx|cy|r|rx|ry|data-thickness-mm)$/.test(key) ||
 				/url\s*\(/i.test(value)) invalid();
 		}
 		if (depth === 1) {
-			if (name !== 'svg' || (attributes.xmlns && attributes.xmlns !== 'http://www.w3.org/2000/svg')) invalid();
+			if (name !== 'svg' || (attributes.xmlns && attributes.xmlns !== svgNamespace)) invalid();
+			return;
+		}
+		if (name === 'defs') {
+			inDefs = true;
 			return;
 		}
 		if (name === 'g') return;

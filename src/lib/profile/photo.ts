@@ -188,7 +188,10 @@ function outline(mask: Uint8Array, width: number, start: number) {
 export function trace(image: Raster, contrast?: number, tolerance = 2.5): Ring[] {
 	const { values, percentile } = brightness(image);
 	const paper = percentile(0.9);
-	const cutoff = contrast ?? Math.max(8, (paper - percentile(0.02)) * 0.48);
+	// Small objects can leave the 2nd percentile inside the paper's noise band.
+	// Estimate that band from the bright half and cap it below the dark tail.
+	const noise = Math.min(2.5 * (paper - percentile(0.5)), 0.75 * (paper - percentile(0.001)));
+	const cutoff = contrast ?? Math.max(8, noise, (paper - percentile(0.02)) * 0.48);
 	const { width, height } = image;
 	const mask = values.map(v => Number(paper - v >= cutoff));
 	const rings: Ring[] = [];
