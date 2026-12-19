@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
-	import { base } from '$app/paths';
+	import { asset } from '$app/paths';
 	import { params, baseplateParams, skadisParams, mode, serializeAll, deserializeAll } from '$lib/stores/params';
 	import { language, text } from '$lib/i18n';
 	import Viewer from '$lib/components/Viewer.svelte';
@@ -154,7 +154,7 @@
 
 	async function loadDefaultMesh() {
 		try {
-			const res = await fetch(`${base}/default-mesh.json`);
+			const res = await fetch(asset('default-mesh.json'));
 			if (!res.ok) return;
 			const d = await res.json();
 			// The worker may have answered first on a warm (cached WASM) load — don't
@@ -277,6 +277,12 @@
 	</label>
 {/snippet}
 
+{#snippet photoLink()}
+	<a href="/photo" class="block border-b border-zinc-800 px-4 py-3 text-sm text-blue-400 hover:bg-zinc-800">
+		{$language === 'pl' ? 'Obrys ze zdjęcia lub SVG' : 'Trace a photo or SVG'} →
+	</a>
+{/snippet}
+
 <div class="flex h-screen flex-col bg-zinc-950 text-zinc-100 md:flex-row">
 	<!-- Desktop sidebar -->
 	<aside class="hidden w-80 shrink-0 overflow-y-auto border-r border-zinc-800 bg-zinc-900 md:block">
@@ -288,6 +294,7 @@
 			</div>
 			<div class="ml-auto">{@render languagePicker()}</div>
 		</div>
+		{@render photoLink()}
 		<Controls onexport={handleExport} {exporting} {loading} />
 	</aside>
 
@@ -345,6 +352,7 @@
 			</div>
 		</div>
 		<div class="overflow-y-auto">
+			{@render photoLink()}
 			<Controls onexport={handleExport} {exporting} {loading} />
 		</div>
 	</div>

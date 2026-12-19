@@ -6,6 +6,9 @@ import { manifoldToMesh, manifoldToStlBlob } from './mesh-util';
 
 let M: ManifoldToplevel;
 
+const slab = (s: ReturnType<typeof buildBinManifold>, x: number) =>
+	s.intersect(M.Manifold.cube([4, 200, 200], true).translate([x, 0, 0])).volume();
+
 // Unlike the OCCT path (which mocks replicad), the manifold engine is exercised
 // against the real WASM — mocking a CSG kernel would verify nothing. manifold
 // loads fine under Node/Vitest.
@@ -87,8 +90,6 @@ describe('buildBinManifold', () => {
 		// Same wall count/length — moving it adds/removes no material.
 		expect(Math.abs(moved.volume() - even.volume())).toBeLessThan(1);
 		// A thin slab at a given x captures the divider wall only where it sits.
-		const slab = (s: ReturnType<typeof buildBinManifold>, x: number) =>
-			s.intersect(M.Manifold.cube([4, 200, 200], true).translate([x, 0, 0])).volume();
 		expect(slab(even, 0)).toBeGreaterThan(slab(even, -49.5)); // even wall is at center
 		expect(slab(moved, -49.5)).toBeGreaterThan(slab(moved, 0)); // moved wall is off-center
 	});
