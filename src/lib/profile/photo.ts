@@ -1,4 +1,4 @@
-import { area, cross, type Point, type Ring } from './profile';
+import { area, cross, type Point, type Ring } from './profile.ts';
 
 export interface Raster {
 	width: number;
