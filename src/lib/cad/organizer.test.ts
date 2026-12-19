@@ -126,18 +126,62 @@ it('supports a tilted rack and clears the oblique extraction path', async () => 
 	await roundTrip(bin, buildOrganizerOCCT(p).bin);
 }, 60000);
 
-it.each(['cradle', 'v-groove'] as const)('builds two spaced %s supports', async kind => {
+it.each(['cradle', 'v-groove'] as const)('seats a 12 mm rod on two spaced %s supports', async kind => {
 	const p = single();
 	p.supports[0] = { id: 'tray', kind };
+	p.profiles = [{ id: 'shape', kind: 'circle', radius: 6 }];
+	p.objects[0]!.size = [12, 12, 40];
+	p.placements[0] = { ...p.placements[0]!, pose: { kind: 'long-edge' },
+		clearance: [0.25, 0.25, 0.25], pocketDepth: 8 };
 	const { rimZ } = planProject(p);
 	const { bin } = buildOrganizerManifold(p);
-	expect(material(bin, 0, 0, rimZ - 12)).toBe(false);
-	expect(material(bin, 8, 0, rimZ - 12)).toBe(false);
-	expect(material(bin, 8, 0, rimZ - 18)).toBe(true);
-	expect(material(bin, 8, 4, rimZ - 14)).toBe(kind === 'v-groove');
-	expect(material(bin, 8, 0, rimZ - 1)).toBe(false);
+	const rod = buildObjectOverlays(p)[0]!.solid;
+	expect(material(bin, 0, 0, rimZ - 9)).toBe(false);
+	for (const y of [-12, 12]) {
+		expect(material(bin, 0, y, rimZ - 8.3)).toBe(true);
+		expect(material(bin, 0, y, rimZ - 8.2)).toBe(false);
+	}
+	expect(rod.translate(0, 0, -0.25).intersect(bin).volume()).toBeCloseTo(0);
+	expect(rod.translate(0, 0, -0.35).intersect(bin).volume()).toBeGreaterThan(0);
 	await roundTrip(bin, buildOrganizerOCCT(p).bin);
 }, 60000);
+
+it.each([0, 0.25])('keeps pocket stock and edge contacts out of adjacent seats at %s clearance', async gap => {
+	const p = single();
+	p.supports.push({ id: 'posts', kind: 'points', points: [[-9, -6, 0], [9, -6, 0], [0, 6, 0]] });
+	const pocket = p.placements[0]!;
+	pocket.clearance = [gap, gap, gap];
+	pocket.grip = [0, 0, 0];
+	pocket.position = [0, -10];
+	p.placements.push({ ...pocket, id: 'adjacent', support: 'posts', pocketDepth: 5,
+		position: [0, 3.2 + 2 * gap] });
+	const plan = planProject(p);
+	expect(plan.fit).toBe('fits');
+	const { bin } = buildOrganizerManifold(p);
+	for (const { solid } of buildObjectOverlays(p)) expect(solid.intersect(bin).volume()).toBeCloseTo(0);
+	for (const item of plan.items) {
+		const { min, max } = item.clearance;
+		const channel = M.Manifold.cube([max[0] - min[0], max[1] - min[1], plan.rimZ - min[2]]).translate(min);
+		// Posts touch the object itself, above the bottom of its clearance box.
+		const cut = item.support === 'posts' ? channel.translate(0, 0, gap) : channel;
+		expect(cut.intersect(bin).volume()).toBeCloseTo(0);
+	}
+	await roundTrip(bin, buildOrganizerOCCT(p).bin);
+}, 60000);
+
+it('allows separate loose inserts only when their sockets fit', () => {
+	const p = single();
+	p.bin.lip = false;
+	p.bin.grid = [2, 2];
+	p.supports = [{ id: 'tray', kind: 'insert' }];
+	p.placements[0] = { ...p.placements[0]!, quantity: 2, position: [0, -8], step: [0, 16], grip: [0, 0, 0] };
+	expect(() => buildOrganizerManifold(p)).toThrow('insert socket');
+	p.placements[0].position = [0, -11];
+	p.placements[0].step = [0, 22];
+	const { bin, inserts } = buildOrganizerManifold(p);
+	expect(inserts).toHaveLength(2);
+	for (const { solid } of inserts) expect(solid.intersect(bin).volume()).toBeCloseTo(0);
+});
 
 it('places individual posts at transformed contacts above a custom floor and screw holes', async () => {
 	const p = single();

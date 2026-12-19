@@ -66,7 +66,7 @@ function sweep(object: Manifold, seat: Seat, rim: number) {
 	}
 }
 
-function saddle(seat: Seat, rim: number, wall: number, floor: number) {
+function saddle(seat: Seat, rim: number, wall: number) {
 	const { alongX, item, kind } = seat;
 	const cross = alongX ? 1 : 0;
 	const long = alongX ? 0 : 1;
@@ -74,16 +74,16 @@ function saddle(seat: Seat, rim: number, wall: number, floor: number) {
 	const radius = span(b)[cross] / 2;
 	const center = item.position[cross];
 	const seatZ = b.min[2];
-	const drop = Math.min(radius, Math.max(0, seatZ - floor - wall));
-	const z = seatZ - drop;
 	const lip = radius + wall / 2;
+	const rise = Math.min(radius, rim - seatZ);
 	const curve: Point[] = [];
 	if (kind === 'v-groove') {
-		curve.push([center - lip, seatZ + wall / 2], [center, z], [center + lip, seatZ + wall / 2]);
+		const shoulder = seatZ + Math.min(rise, lip / 2);
+		curve.push([center - lip, shoulder], [center, seatZ], [center + lip, shoulder]);
 	} else {
 		for (let i = 0; i <= 24; i++) {
 			const a = i * Math.PI / 24;
-			curve.push([center - lip * Math.cos(a), seatZ - drop * Math.sin(a)]);
+			curve.push([center - lip * Math.cos(a), seatZ + rise * (1 - Math.sin(a))]);
 		}
 	}
 	curve.push([center + lip, rim + 1], [center - lip, rim + 1]);
@@ -100,6 +100,7 @@ export function buildOrganizer<T>(project: Project, options: OrganizerOptions, k
 	const shapes = profiles(project, segments);
 	const cavity = rounded(width, depth, radius, segments);
 	const stocks: CrossSection[] = [];
+	const pointChannels: CrossSection[] = [];
 	const cuts: T[] = [];
 	const posts: T[] = [];
 	const inserts: { id: string; solid: T }[] = [];
@@ -108,12 +109,23 @@ export function buildOrganizer<T>(project: Project, options: OrganizerOptions, k
 		for (const seat of seats) {
 			const { item, placement, kind, stock, socket, relief } = seat;
 			if (kind === 'points') {
+				// Reserve the point-supported object's full path in neighbouring stock.
+				pointChannels.push(rectangle(item.channel));
+				const footprint = rectangle(item.clearance);
+				const limit = footprint.intersect(cavity);
+				footprint.delete();
 				for (const [x, y, z] of item.points) {
 					if (z <= floorZ || z > rimZ) throw new RangeError(item.id + ': contact outside bin');
-					const post = CrossSection.circle(wall, segments).translate(x, y).intersect(cavity);
+					const disk = CrossSection.circle(wall, segments);
+					const placed = disk.translate(x, y);
+					const post = placed.intersect(limit);
+					disk.delete();
+					placed.delete();
 					if (post.isEmpty()) throw new RangeError(item.id + ': contact outside wall');
 					posts.push(kernel.prism(post, floorZ, z));
+					post.delete();
 				}
+				limit.delete();
 				continue;
 			}
 			const tools: T[] = [];
@@ -189,7 +201,7 @@ export function buildOrganizer<T>(project: Project, options: OrganizerOptions, k
 					band.delete();
 					region.delete();
 				}
-				tools.push(kernel.tool(saddle(seat, rimZ, wall, floorZ)));
+				tools.push(kernel.tool(saddle(seat, rimZ, wall)));
 			} else {
 				stocks.push(rectangle(stock));
 			}
@@ -199,7 +211,9 @@ export function buildOrganizer<T>(project: Project, options: OrganizerOptions, k
 		let bin = kernel.shell(shell, project.bin.floor);
 		if (stocks.length) {
 			const combined = CrossSection.union(stocks);
-			const clipped = combined.intersect(cavity);
+			const available = CrossSection.difference([cavity, ...pointChannels]);
+			const clipped = combined.intersect(available);
+			available.delete();
 			const footprint = clipped.simplify(1e-6);
 			const blank = kernel.prism(footprint, floorZ, rimZ);
 			for (const section of [combined, clipped, footprint]) section.delete();
@@ -207,7 +221,7 @@ export function buildOrganizer<T>(project: Project, options: OrganizerOptions, k
 		}
 		return { bin: posts.reduce(kernel.fuse, bin), inserts };
 	} finally {
-		for (const section of stocks) section.delete();
+		for (const section of [...stocks, ...pointChannels]) section.delete();
 		shapes.dispose();
 		cavity.delete();
 	}
