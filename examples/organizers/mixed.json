@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "units": "mm",
+  "bin": {
+    "grid": [5, 5],
+    "heightUnits": 5,
+    "wall": 1.6,
+    "floor": 2,
+    "lip": true
+  },
+  "printer": {
+    "bed": [256, 256, 256],
+    "nozzle": 0.4,
+    "minWall": 1.2
+  },
+  "drawer": [350, 420, 105],
+  "profiles": [
+    {
+      "id": "case",
+      "kind": "roundedRectangle",
+      "width": 115.3,
+      "depth": 80,
+      "radius": 4
+    },
+    {
+      "id": "ssd",
+      "kind": "rectangle",
+      "width": 95,
+      "depth": 48
+    },
+    {
+      "id": "coil",
+      "kind": "ellipse",
+      "width": 58,
+      "depth": 72
+    }
+  ],
+  "objects": [
+    {
+      "id": "drive",
+      "name": "Portable HDD",
+      "size": [115.3, 80, 12.6],
+      "profile": "case",
+      "keepOuts": [
+        {
+          "name": "USB",
+          "center": [54, 0, 6],
+          "size": [8, 14, 7]
+        }
+      ]
+    },
+    {
+      "id": "ssd",
+      "name": "Portable SSD",
+      "size": [95, 48, 9],
+      "profile": "ssd"
+    },
+    {
+      "id": "cable",
+      "name": "Coiled USB cable",
+      "size": [58, 72, 16],
+      "profile": "coil"
+    }
+  ],
+  "supports": [
+    {
+      "id": "tray",
+      "kind": "pocket",
+      "fingerRadius": 8
+    }
+  ],
+  "placements": [
+    {
+      "id": "slot-0",
+      "object": "drive",
+      "support": "tray",
+      "position": [-34, -49],
+      "quantity": 1,
+      "rotation": 0,
+      "pose": {
+        "kind": "flat"
+      },
+      "insertion": [0, 0, -1],
+      "clearance": [0.5, 0.5, 0.25],
+      "grip": [0, 2, 12],
+      "pocketDepth": 7
+    },
+    {
+      "id": "slot-1",
+      "object": "ssd",
+      "support": "tray",
+      "position": [-34, 40],
+      "quantity": 1,
+      "rotation": 0,
+      "pose": {
+        "kind": "flat"
+      },
+      "insertion": [0, 0, -1],
+      "clearance": [0.5, 0.5, 0.25],
+      "grip": [0, 2, 12],
+      "pocketDepth": 7
+    },
+    {
+      "id": "slot-2",
+      "object": "cable",
+      "support": "tray",
+      "position": [65, 0],
+      "quantity": 1,
+      "rotation": 90,
+      "pose": {
+        "kind": "flat"
+      },
+      "insertion": [0, 0, -1],
+      "clearance": [0.5, 0.5, 0.25],
+      "grip": [0, 2, 12],
+      "pocketDepth": 7
+    }
+  ]
+}

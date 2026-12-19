@@ -1,4 +1,7 @@
-# sv
+# Gridfinity Generator
+
+See the [editable organizer project format](examples/organizers/README.md)
+for the versioned schema, Node and browser validation, and example designs.
 
 Everything you need to build a Svelte project, powered by [`sv`](https://github.com/sveltejs/cli).
 
