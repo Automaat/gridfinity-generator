@@ -1,14 +1,47 @@
+import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import init from 'manifold-3d';
 import { manifoldToStlBytes } from '../src/lib/cad/mesh-util';
 import { parseProject } from '../src/lib/organizer/project';
+import { readStl } from '../src/lib/cad/profiles/stl';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 async function save(page: Page, name = 'Save JSON') {
 	const pending = page.waitForEvent('download');
 	await button(page,name).click();
 	return readFile(await (await pending).path());
+}
+
+async function printable(data: Buffer) {
+	const m = await init();
+	m.setup();
+	const { vertices, triangles } = await readStl(new File([Uint8Array.from(data)],'sample.stl'));
+	const mesh = new m.Mesh({ numProp:3,vertProperties:vertices,triVerts:triangles });
+	const solid = new m.Manifold(mesh.merge());
+	expect(solid.status()).toBe('NoError');
+	expect(solid.volume()).toBeGreaterThan(0);
+	const parts = solid.decompose();
+	expect(parts).toHaveLength(1);
+	for (const part of parts) part.delete();
+	const box = solid.boundingBox();
+	solid.delete();
+	return box;
+}
+
+async function agentRoundTrip(page: Page) {
+	await page.getByLabel('Name',{exact:true}).fill('Measured tool');
+	await page.getByLabel('Name',{exact:true}).blur();
+	const project = parseProject((await save(page)).toString());
+	const response = JSON.parse(execFileSync(process.execPath,['src/local/main.ts','calibrate'],{
+		input:JSON.stringify({ project,compensation:{x:0.1} }),encoding:'utf8'
+	}));
+	expect(response.project).toEqual({ ...project,printer:{ ...project.printer,compensation:{x:0.1} } });
+	await page.goto(response.link);
+	await expect(page.getByRole('button',{name:/Measured tool ×/})).toBeVisible();
+	expect(parseProject((await save(page)).toString())).toEqual(response.project);
+	const bin = await printable(await save(page,'STL'));
+	expect(bin.max[2]).toBeCloseTo(response.binSize[2],2);
 }
 
 test.beforeEach(async ({ page }) => {
@@ -40,6 +73,31 @@ test('round trips editable agent files and UTF-8 links, rejects invalid imports 
 	expect(parseProject((await save(page)).toString())).toEqual(design);
 	await page.goto('/?w=4&l=3&h=5');
 	await expect(page.locator('input[type=number]').first()).toHaveValue('4');
+});
+
+test('samples dimensions and reloads a measured printer profile on a different rack', async ({page}) => {
+	await page.getByLabel('Dimensions X').fill('59');
+	await page.getByLabel('Dimensions X').blur();
+	await page.getByRole('complementary').getByText('Printer',{exact:true}).click();
+	await page.getByLabel('Designed Y').fill('28.8');
+	await page.getByLabel('Measured Y').fill('28.6');
+	await button(page,'Apply measurement Y').click();
+	await expect(page.getByLabel('Correction per side Y')).toHaveValue('0.1');
+	const outline = await printable(await save(page,'Fit sample STL · Case'));
+	expect(outline.max[1]-outline.min[1]).toBeCloseTo(28+2*(0.4+0.1+1.6),3);
+	await button(page,'Save printer profile').click();
+	await page.getByLabel('Entry name').fill('PLA 0.4');
+	await button(page,'Save').click();
+	await button(page,'Close').click();
+	await page.getByLabel('Examples').selectOption({label:'Four drives'});
+	await button(page,'Library').click();
+	await button(page,'Load').click();
+	await expect(page.getByLabel('Measured Y')).toHaveValue('28.6');
+	const slot = await printable(await save(page,'Fit sample STL · Portable HDD'));
+	expect(slot.max[1]-slot.min[1]).toBeCloseTo(12.6+2*(0.5+0.1+1.6),3);
+	await page.getByLabel('Examples').selectOption({label:'New project'});
+	await page.getByLabel('Dimensions X').fill('61');
+	await agentRoundTrip(page);
 });
 
 test('reports edit cancellation while a STEP worker is running', async ({page}) => {
@@ -79,6 +137,7 @@ test('edits both drive orientations, shows collisions and restores a printable l
 	await expect(page.getByRole('combobox',{name:'Pose',exact:true})).toHaveValue('long-edge');
 	await page.getByRole('combobox',{name:'Pose',exact:true}).selectOption('short-edge');
 	await expect(button(page,'STL')).toBeDisabled();
+	await expect(button(page,'Fit sample STL · Portable HDD')).toBeDisabled();
 	await button(page,'↻ 90°').click();
 	await page.getByText('Bin and drawer').click();
 	await page.getByLabel('Constrain to drawer').uncheck();
@@ -136,6 +195,7 @@ for (const ext of ['stl','step']) {
 		await expect(page.getByText('Items · 2')).toBeVisible();
 		const data = parseProject((await save(page)).toString());
 		expect(data.profiles.at(-1)?.kind).toBe('polygon');
+		await agentRoundTrip(page);
 	});
 }
 
@@ -180,6 +240,7 @@ test('adds a calibrated local photograph without uploading it', async ({page}) =
 	await button(page,'Rectify and trace').click();
 	await button(page,'Add outline').click();
 	await expect(page.getByLabel('Dimensions X')).toHaveValue('50');
+	await agentRoundTrip(page);
 	expect(uploads).toEqual([]);
 });
 

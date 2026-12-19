@@ -2,7 +2,7 @@ import { parentPort, workerData } from 'node:worker_threads';
 import init from 'manifold-3d';
 import { setBinManifold } from '../lib/cad/manifold-bin.ts';
 import { buildOrganizerManifold } from '../lib/cad/organizer-manifold.ts';
-import { organizerSTEP, organizerSTL, previewOrganizer } from '../lib/cad/organizer-export.ts';
+import { couponSTL, organizerSTEP, organizerSTL, previewOrganizer } from '../lib/cad/organizer-export.ts';
 import { estimateVolume, type PrintEstimate } from '../lib/utils/print-estimate.ts';
 import type { Project } from '../lib/organizer/project.ts';
 import { render } from './render.ts';
@@ -10,11 +10,12 @@ import { render } from './render.ts';
 export interface Job {
 	project: Project;
 	format: 'estimate' | 'png' | 'stl' | 'step';
+	coupon?: string | undefined;
 }
 
 export type Result = { estimate: PrintEstimate } | { extension: string; data: Uint8Array };
 
-async function build({ project, format }: Job): Promise<Result> {
+async function build({ project, format, coupon }: Job): Promise<Result> {
 	const module = await init();
 	module.setup();
 	setBinManifold(module);
@@ -34,7 +35,8 @@ async function build({ project, format }: Job): Promise<Result> {
 		const { default: initOC } = await import('replicad-opencascadejs');
 		setOC(await initOC());
 	}
-	const { filename, blob } = await (format === 'step' ? organizerSTEP(project) : organizerSTL(project));
+	const { filename, blob } = coupon ? couponSTL(project, coupon)
+		: await (format === 'step' ? organizerSTEP(project) : organizerSTL(project));
 	return { extension: filename.split('.')[1]!, data: new Uint8Array(await blob.arrayBuffer()) };
 }
 

@@ -2,6 +2,7 @@
 	import { language } from '$lib/i18n';
 	import type { Placement, Support } from '$lib/organizer/project';
 	import type { Selection } from '$lib/organizer/editor';
+	import { perSide } from '$lib/organizer/fit';
 
 
 	let { current, edit, sketch, savePrinter }: {
@@ -10,6 +11,14 @@
 	} = $props();
 	const pl = $derived($language === 'pl');
 	const { p, object, placement, support, shape } = $derived(current);
+	const axes = ['x','y'] as const;
+	const corrections = $derived(axes.map(axis => {
+		const value = p.printer.compensation?.[axis];
+		return { axis, label: axis.toUpperCase(), value, reading: typeof value === 'object' ? value : undefined };
+	}));
+	function correct(axis: typeof axes[number], value: number | { designed: number; measured: number }) {
+		edit(({p: draft}) => { (draft.printer.compensation ??= {})[axis] = value; });
+	}
 	const poses = $derived({
 		flat: pl ? 'Płasko' : 'Flat', 'long-edge': pl ? 'Długa krawędź' : 'Long edge',
 		'short-edge': pl ? 'Krótka krawędź' : 'Short edge', tilted: pl ? 'Pod kątem' : 'Tilted'
@@ -195,5 +204,25 @@
 		{@render field(pl ? 'Dysza' : 'Nozzle',p.printer.nozzle,n => edit(s => s.p.printer.nozzle = n))}
 		{@render field(pl ? 'Min. ściana' : 'Minimum wall',p.printer.minWall,n => edit(s => s.p.printer.minWall = n))}
 	</div>
+	<p>{pl ? 'Korekta na stronę (mm) zwiększa lub zmniejsza luz każdego gniazda. Wpisz ją ręcznie lub porównaj szerokość otworu w modelu i na wydruku.'
+		: 'Correction per side (mm) adjusts clearance on every seat. Enter it directly or compare the designed and printed opening.'}</p>
+	{#each corrections as {axis,label,value,reading}}
+		{@render field((pl ? 'Korekta na stronę ' : 'Correction per side ')+label, +perSide(value).toFixed(6), n => correct(axis,n))}
+		{#key value}
+			<form onsubmit={e => {
+				e.preventDefault();
+				const data = new FormData(e.currentTarget);
+				correct(axis,{ designed: Number(data.get('designed')), measured: Number(data.get('measured')) });
+			}}>
+				<div class="numbers">
+					<label>{pl ? 'Model' : 'Designed'} {label}
+						<input type="number" name="designed" required step="any" min="0.001" max="10000" value={reading?.designed}/></label>
+					<label>{pl ? 'Wydruk' : 'Measured'} {label}
+						<input type="number" name="measured" required step="any" min="0.001" max="10000" value={reading?.measured}/></label>
+				</div>
+				<button type="submit">{pl ? 'Zastosuj pomiar' : 'Apply measurement'} {label}</button>
+			</form>
+		{/key}
+	{/each}
 	<button onclick={savePrinter}>{pl ? 'Zapisz profil drukarki' : 'Save printer profile'}</button>
 </details>

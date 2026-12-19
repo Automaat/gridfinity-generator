@@ -3,6 +3,7 @@ import type { Project } from '../organizer/project.ts';
 import type { OrganizerOptions } from '../organizer/supports.ts';
 import { manifoldToMesh, manifoldToStlBlob } from './mesh-util.ts';
 import { buildObjectOverlays, buildOrganizerManifold } from './organizer-manifold.ts';
+import { buildCoupon } from './organizer-coupon.ts';
 
 export function previewOrganizer(project: Project, options?: OrganizerOptions) {
 	const { bin, inserts } = buildOrganizerManifold(project, options);
@@ -37,6 +38,15 @@ async function download<T extends { delete(): void }>(
 
 export function organizerSTL(project: Project, options?: OrganizerOptions) {
 	return download(buildOrganizerManifold(project, { ...options, segments: 64 }), 'stl', manifoldToStlBlob);
+}
+
+export function couponSTL(project: Project, placement: string) {
+	const sample = buildCoupon(project, placement);
+	try {
+		return { filename: 'fit-' + placement + '.stl', blob: manifoldToStlBlob(sample) };
+	} finally {
+		sample.delete();
+	}
 }
 
 export async function organizerSTEP(project: Project, options?: OrganizerOptions) {

@@ -117,6 +117,7 @@ export function appendItem(p: Project, entry: Project, center = p.bin.grid === '
 	placement.support = support.id = fresh();
 	placement.id = fresh();
 	const existing = planProject(p).items;
+	copy.printer = p.printer;
 	const incoming = planProject(copy).items;
 	const right = Math.max(...existing.map(i => i.envelope.max[0]));
 	const left = Math.min(...incoming.map(i => i.envelope.min[0]));

@@ -1,13 +1,14 @@
 import manifoldModule from 'manifold-3d';
 import wasm from 'manifold-3d/manifold.wasm?url';
 import { setBinManifold } from '../cad/manifold-bin';
-import { organizerSTEP, organizerSTL, previewOrganizer } from '../cad/organizer-export';
+import { couponSTL, organizerSTEP, organizerSTL, previewOrganizer } from '../cad/organizer-export';
 import { optimizeProject, type Objective } from './optimize';
 import type { Project } from './project';
 
 export type Preview = ReturnType<typeof previewOrganizer>;
 export type Job = { project: Project } & (
-	{ kind: 'preview' | 'stl' | 'step' } | { kind: 'optimize'; objective: Objective; locked: string[] }
+	{ kind: 'preview' | 'stl' | 'step' } | { kind: 'coupon'; placement: string }
+	| { kind: 'optimize'; objective: Objective; locked: string[] }
 );
 export type Reply = { preview: Preview } | { error: string } | { filename: string; blob: Blob }
 	| ReturnType<typeof optimizeProject>;
@@ -22,7 +23,9 @@ self.addEventListener('message', async ({ data }: MessageEvent<Job>) => {
 		const m = await manifoldModule({ locateFile: () => wasm });
 		m.setup();
 		setBinManifold(m);
-		if (kind === 'preview') {
+		if (kind === 'coupon') {
+			self.postMessage(couponSTL(project, data.placement));
+		} else if (kind === 'preview') {
 			const preview = previewOrganizer(project);
 			const meshes = [preview.bin, ...preview.objects.map(o => o.mesh), ...preview.inserts.map(o => o.mesh)];
 			self.postMessage({ preview }, { transfer: meshes.flatMap(mesh => Object.values(mesh).map(a => a.buffer)) });

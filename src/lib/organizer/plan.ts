@@ -7,8 +7,9 @@ import {
 	type Bounds, type Vector
 } from './bounds.ts';
 import type { Point, Project } from './project.ts';
+import { allowance } from './fit.ts';
 
-type Code = 'collision' | 'keep-out' | 'withdrawal' | 'min-wall' | 'floor' | 'grip' | 'opening'
+type Code = 'collision' | 'keep-out' | 'withdrawal' | 'min-wall' | 'floor' | 'grip' | 'opening' | 'compensation'
 	| 'stability' | 'drawer-height' | 'drawer-size' | 'printer-bed' | 'profile-size' | 'grid-limit';
 
 export interface Diagnostic {
@@ -46,6 +47,8 @@ function expandItems(project: Project, rimZ: number, top: number) {
 		const support = supports.get(p.support)!;
 		const local = localBounds(object);
 		const slope = withdrawal(p.insertion);
+		const [x,y,z] = allowance(project.printer, p.clearance);
+		const gap: Vector = [Math.max(0,x), Math.max(0,y), z];
 		const [dx, dy] = p.step ?? [0, 0];
 		return Array.from({ length: p.quantity }, (_, copy) => {
 			const position: Point = [p.position[0] + copy * dx, p.position[1] + copy * dy];
@@ -58,7 +61,7 @@ function expandItems(project: Project, rimZ: number, top: number) {
 			}));
 			const occupiedTop = Math.max(bounds.max[2], ...keepOuts.map(k => k.bounds.max[2]));
 			const cores = placed.aligned ? local.cores.map(b => projectBounds(transform, b)) : [];
-			const clearance = expand(bounds, p.clearance);
+			const clearance = expand(bounds, gap);
 			const grip = expand(clearance, p.grip);
 			const path = slope ?? [0, 0];
 			const channel = keepOuts.reduce((b, k) => k.bounds.min[2] < rimZ
@@ -68,7 +71,7 @@ function expandItems(project: Project, rimZ: number, top: number) {
 			const envelope = keepOuts.reduce((b, k) => union(b, sweep(k.bounds, path, top)), access);
 			return {
 				id: p.id + ':' + copy, placement: p.id, copy, position, object: p.object, support: p.support,
-				profile: object.profile, ...placed, points, keepOuts, occupiedTop, cores, clearance, grip, slope, channel, passage,
+				profile: object.profile, ...placed, points, keepOuts, occupiedTop, cores, gap, clearance, grip, slope, channel, passage,
 				envelope, localBounds: local.bounds, exact: placed.aligned && local.solidBox, oversized: local.oversized
 			};
 		});
@@ -192,6 +195,9 @@ export function planProject(project: Project) {
 		const p = placements.get(item.placement)!;
 		const support = supports.get(item.support)!;
 		const affected = [item];
+		if (allowance(printer, p.clearance).some(n => n < -1e-9)) {
+			report('compensation', 'Increase clearance or reduce negative printer compensation.', affected);
+		}
 		if (item.oversized) report('profile-size', 'Reconcile profile bounds with the measured size.', affected, true);
 		if (!item.slope) report('withdrawal', 'Choose an insertion direction down through the open top.', affected);
 		if (item.channel.min[2] < floorZ - epsilon) {

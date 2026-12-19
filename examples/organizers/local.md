@@ -78,6 +78,8 @@ editor link) unless specified below. Distances use mm, angles use degrees.
 | `optimize` | Optional `options` accepts `objective`, `locked` placement IDs, `limit` and `maxCandidates`. Each `alternatives[i].project` is editable. An empty list includes remedies. |
 | `estimate` | Estimate solid PLA volume, grams, metres of 1.75 mm filament and minutes at 0.2 mm layers. Use a slicer for actual settings. |
 | `preview` | Require a new PNG `output`. Blue is the bin, green indicates loose inserts and amber shows objects. |
+| `coupon` | Require a `placement` ID and a new STL `output`. Export one pocket outline or one short rack slot, even in a project with inserts. |
+| `calibrate` | Merge `compensation` into the printer, replacing the supplied axes. Return the revised project, link and optional JSON `output`. |
 | `export` | Require `format` of `stl` or `step` and a matching new `output`. Use a ZIP filename if there are loose inserts. Exports omit object overlays. |
 
 `design` and `add_object` return the same editable data as `open`. For example,
@@ -106,13 +108,72 @@ Use a distinct optional `prefix` for each photo in one project. For example,
 `"prefix":"chisel"` returns IDs starting at `chisel0` instead of `trace0`.
 Check scale with calipers, supply measured thickness and confirm finger access.
 
+## Test fit before printing the bin
+
+1. Run `npm run dev` and open `/organizer` locally. Enter dimensions or open
+   an example JSON file. For a photo, place a known reference in the same
+   plane as the silhouette and check the traced size with calipers. One
+   view cannot measure thickness, hidden steps, undercuts or perspective
+   errors from raised features. Measure Z separately. For local STL or
+   STEP, check units, the projection and measured thickness. Keep the
+   original CAD file for features that disappear in the projection.
+2. Select the item, edit its pose, depth, clearance and grip, then check
+   the 3D view and removal paths. Correct any errors before exporting.
+   In Four drives the short-edge pose rotated 90° needs 125.451 mm
+   including USB space. Keep the long edge in a 105 mm drawer. A blocked
+   removal path needs more space or a different insertion direction.
+3. Use **Fit sample STL** or run the commands below. The pocket, contour,
+   insert and stepped samples trace the opening at the support rim in
+   a thin through-frame at least 3 mm tall. For a repeated rack, one
+   central section up to 18 mm long has a floor and 5 mm of side wall.
+   Both use the same object cutter as the bin, before finger and connector
+   cutouts. Check the sample in a slicer. Separate contours can give
+   separate rings. The sample tests local clearance only.
+
+```sh
+node src/local/main.ts coupon --dir designs '{"file":"mixed.json","placement":"slot-1","output":"ssd-fit.stl"}'
+node src/local/main.ts coupon --dir designs '{"file":"four-drives.json","placement":"row","output":"drive-fit.stl"}'
+```
+
+4. Print flat at 100% in the final XY orientation, with the intended
+   printer, filament, nozzle, layer height and slicer settings. Let the
+   part cool. Check insertion and withdrawal gently. Measure the inside
+   between parallel walls away from the first layer and rounded corners.
+   In the drive sample Y is 12.6 + 2 × 0.5 = 13.6 mm at zero correction.
+5. In **Printer**, enter the designed and measured inside sizes for
+   that axis, click **Apply measurement**, then **Save printer profile**.
+   Give each printer and material a distinct name. Use **Library** to
+   reload it. A measured 13.4 mm for the designed 13.6 mm is an
+   illustrative example. Replace it with your own measurement.
+
+```sh
+node src/local/main.ts calibrate --dir designs '{"file":"four-drives.json","compensation":{"y":{"designed":13.6,"measured":13.4}},"output":"pla.json"}'
+node src/local/main.ts validate --dir designs '{"file":"pla.json"}'
+node src/local/main.ts coupon --dir designs '{"file":"pla.json","placement":"row","output":"recheck.stl"}'
+node src/local/main.ts export --dir designs '{"file":"pla.json","format":"stl","output":"rack.stl"}'
+```
+
+The correction is (designed opening − measured opening) / 2 per side.
+Use the actual CAD opening of the printed sample, including any previous
+correction. The new value replaces the old one. A direct signed value
+such as `{"x":0.05,"y":0.1}` replaces measurements for those axes.
+Positive values enlarge openings, negative values reduce them. A negative
+net clearance blocks CAD. The returned `compensationPerSide` is [X,Y].
+Keep the model aligned to the printer axes. Rotating it in the slicer
+changes which correction applies. Avoid double correction in the slicer.
+
+Reprint the sample and check the fit before the full export. Use
+`placement.clearance` for the desired play of one item. The printer
+correction applies to all placements without changing the stored object
+dimensions, Z clearance or grid pitch. Recheck all neighbours. Software
+checks cover geometry, clearance envelopes and file interchange. Only
+a physical print can confirm shrinkage, surface finish, friction, actual
+grip and tipping resistance. Check deep seats, stepped contacts and
+connector access with the full holder.
+
 ## Editor handoff and limits
 
-The editor side of this contract requires a build that includes
-[#412](https://github.com/Automaat/gridfinity-generator/issues/412).
-The CLI and MCP can exchange files and links directly without the editor.
-
-- File handoff uses the UTF-8 v1 project alone. Import the saved JSON in the organizer editor. Use `open` with `file` for the reverse trip.
+- File handoff uses the UTF-8 v1 project alone. Use **Open JSON**, edit the design, then **Save JSON** into the workspace. Run `open` with `file` for the reverse trip. To reuse saved measurements in another design, copy its `printer` object into that project and run `design`, then `validate`.
 - Link handoff uses `/organizer#project=` followed by unpadded base64url of the UTF-8 v1 JSON. Append that path to the editor origin. Pass the relative path back as `link`. Both routes call `parseProject` on import. The tools never fetch URLs or launch programs. Anyone with the link can read the design. Prefer files for large projects.
 - Project files are limited to 1 MiB. Photos must be at most 16 MiB and 2048 pixels per axis. Use basenames with an ASCII letter or digit first, followed by letters, digits, underscores or hyphens and one extension. No subdirectories, symlinks or overwrites. Only an explicit `output` creates a file.
 - A blocked layout prevents CAD. Local CAD jobs allow up to 256 total grid cells and 120 seconds per build. Inspect warnings and verify printability before printing.
