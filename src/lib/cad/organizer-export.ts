@@ -3,6 +3,7 @@ import type { Project } from '../organizer/project.ts';
 import type { OrganizerOptions } from '../organizer/supports.ts';
 import { manifoldToMesh, manifoldToStlBlob } from './mesh-util.ts';
 import { buildObjectOverlays, buildOrganizerManifold } from './organizer-manifold.ts';
+import { bambuProject } from './bambu.ts';
 import { buildCoupon } from './organizer-coupon.ts';
 
 export function previewOrganizer(project: Project, options?: OrganizerOptions) {
@@ -38,6 +39,12 @@ async function download<T extends { delete(): void }>(
 
 export function organizerSTL(project: Project, options?: OrganizerOptions) {
 	return download(buildOrganizerManifold(project, { ...options, segments: 64 }), 'stl', manifoldToStlBlob);
+}
+
+export function organizer3MF(project: Project, options?: OrganizerOptions) {
+	if (project.printer.nozzle !== 0.4) throw new RangeError('The Bambu X2D profile requires a 0.4 mm nozzle');
+	return download(buildOrganizerManifold(project, { ...options, segments: 64 }), '3mf',
+		solid => bambuProject(solid, project.printer.bambuProfile));
 }
 
 export function couponSTL(project: Project, placement: string) {

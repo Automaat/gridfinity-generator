@@ -64,10 +64,11 @@ export const projectSchema = z.strictObject({
 	placements: z.array(placement).min(1).max(256),
 	bin: z.strictObject({
 		grid: z.union([z.literal('auto'), z.tuple([cells, cells])]),
-		heightUnits: cells, lip: z.boolean(), wall: length, floor: length
+		heightUnits: cells, lip: z.boolean(), wall: length, floor: length, solidFill: z.boolean().optional()
 	}),
 	printer: z.strictObject({
 		bed: size, nozzle: length, minWall: length,
+		bambuProfile: z.enum(['balanced', 'fast']).optional(),
 		compensation: z.strictObject({ x: correction.optional(), y: correction.optional() }).optional()
 	}),
 	drawer: size.optional()

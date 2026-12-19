@@ -1,5 +1,6 @@
 # Organizer projects v1
 
+- [Four upright drives](upright-drives.json) uses independent profiles, objects and placements for two SSDs and two larger drives. Each stands on its short edge in a 35 mm seat. Set `bin.solidFill` to fill unused space up to the rim and cut the seats out of that body. Omit it or set it to false for individual supports. This controls the shape independently of slicer infill.
 - [Four portable drives](four-drives.json) uses one measured 115.3 × 80 × 12.6 mm object and a row of four long-edge placements.
 - [Mixed drives and cable](mixed.json) uses one pocket support for an HDD, an SSD and a coiled cable.
 - [Stepped pliers](stepped-pliers.json) uses a polygon and a circular pivot at four section heights.
@@ -114,10 +115,11 @@ only for STEP. The optional `options` fields are `magnetHoles`,
 `magnetCornersOnly` and `screwHoles`. All default to false.
 
 - `{ type: 'buildOrganizer', project }` returns `{ type: 'organizer', bin, inserts, objects }`. The bin is a render mesh. Each insert and each separate object overlay is an `{ id, mesh }` pair keyed by the planner's instance ID.
+- `exportOrganizer3MF` returns `export3MF` with an unsliced [Bambu Studio project](local.md#bambu-studio) per printable part, centered on its own plate. Multiple projects are bundled in a ZIP.
 - `exportOrganizerSTL` and `exportOrganizerSTEP` return the existing `exportSTL` and `exportSTEP` responses with a filename and Blob. Designs with loose inserts download as a ZIP with one file per printable part in assembled coordinates. Object overlays never enter the export.
-- For local Node 24 use, initialize `manifold-3d`, call `setup()` and `setBinManifold(module)` from [manifold-bin.ts](../../src/lib/cad/manifold-bin.ts). Call `setOC(await initOC())` from replicad and replicad-opencascadejs before STEP. Then use `previewOrganizer`, `organizerSTL` or `organizerSTEP` from [organizer-export.ts](../../src/lib/cad/organizer-export.ts). The lower-level builders return caller-owned solids. Call `.delete()` on each after use.
+- For local Node 24 use, initialize `manifold-3d`, call `setup()` and `setBinManifold(module)` from [manifold-bin.ts](../../src/lib/cad/manifold-bin.ts). Call `setOC(await initOC())` from replicad and replicad-opencascadejs before STEP. Then use `previewOrganizer`, `organizer3MF`, `organizerSTL` or `organizerSTEP` from [organizer-export.ts](../../src/lib/cad/organizer-export.ts). The lower-level builders return caller-owned solids. Call `.delete()` on each after use.
 
-The builders reject blocked plans. Inspect warnings before printing. A rack
+The builders reject blocked plans. Inspect warnings before printing. With individual supports, a rack
 uses open ends along the longer channel axis. Cradles and V grooves use two
 spaced saddles. For a cylinder, stand a circular profile on edge and rotate
 its axis into the desired direction. Place point contacts on the underside.

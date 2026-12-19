@@ -17,6 +17,7 @@ node src/local/main.ts validate --dir designs '{"file":"four-drives.json"}'
 node src/local/main.ts preview --dir designs '{"file":"mixed.json","output":"mixed.png"}'
 node src/local/main.ts estimate --dir designs '{"file":"stepped-pliers.json"}'
 node src/local/main.ts export --dir designs '{"file":"stepped-pliers.json","format":"step","output":"pliers.step"}'
+node src/local/main.ts export --dir designs '{"file":"upright-drives.json","format":"3mf","output":"drives.3mf"}'
 node src/local/main.ts export --dir designs '{"file":"mixed.json","format":"stl","output":"mixed.stl"}'
 ```
 
@@ -80,7 +81,7 @@ editor link) unless specified below. Distances use mm, angles use degrees.
 | `preview` | Require a new PNG `output`. Blue is the bin, green indicates loose inserts and amber shows objects. |
 | `coupon` | Require a `placement` ID and a new STL `output`. Export one pocket outline or one short rack slot, even in a project with inserts. |
 | `calibrate` | Merge `compensation` into the printer, replacing the supplied axes. Return the revised project, link and optional JSON `output`. |
-| `export` | Require `format` of `stl` or `step` and a matching new `output`. Use a ZIP filename if there are loose inserts. Exports omit object overlays. |
+| `export` | Require `format` of `stl`, `step` or `3mf` and a matching new `output`. Use a ZIP filename if there are loose inserts. Exports omit object overlays. |
 
 `design` and `add_object` return the same editable data as `open`. For example,
 to add a measured tool to the mixed tray, pass this to `add_object`.
@@ -107,6 +108,25 @@ Replace the sample profile and its ID reference with the chosen trace.
 Use a distinct optional `prefix` for each photo in one project. For example,
 `"prefix":"chisel"` returns IDs starting at `chisel0` instead of `trace0`.
 Check scale with calipers, supply measured thickness and confirm finger access.
+
+## Bambu Studio
+
+Choose **Bambu 3MF** in the organizer or export `format: "3mf"` through CLI or MCP.
+Open the file as a project in Bambu Studio with the X2D 0.4 mm and Bambu PLA Basic
+presets installed. Check the plate, printer, material and sliced preview before printing.
+The file references system presets and carries process overrides. It contains no sliced
+toolpaths, machine macros or drive overlays. Use STL for other printers.
+
+| `printer.bambuProfile` | Layer | Walls | Sparse infill | Top / bottom layers |
+| --- | --- | --- | --- | --- |
+| `fast` (upright drives example) | 0.24 mm | 2 | 8% Adaptive Cubic | 4 / 4 |
+| `balanced` (default when absent) | 0.20 mm | 3 | 12% Gyroid | 5 / 4 |
+
+Fast uses fewer walls and coarser layers. Balanced adds a perimeter for strength.
+See [infill and perimeters](https://help.prusa3d.com/article/infill_42) and
+[pattern tradeoffs](https://help.prusa3d.com/article/infill-patterns_177130).
+The layer count is a minimum. The base preset can enforce a thicker top skin.
+Use the slicer for print time and filament estimates, especially with `bin.solidFill`.
 
 ## Test fit before printing the bin
 

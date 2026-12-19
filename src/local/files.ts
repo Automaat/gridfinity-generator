@@ -8,7 +8,7 @@ const prefix = '/organizer#project=';
 const decoder = new TextDecoder('utf-8', { fatal: true });
 
 function path(dir: string, file: string, extensions: string[]) {
-	if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,119}\.[a-zA-Z]+$/.test(file)
+	if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,119}\.[a-zA-Z0-9]+$/.test(file)
 		|| !extensions.includes(file.split('.')[1]!.toLowerCase())) {
 		throw new Error('Expected a simple filename ending in ' + extensions.join(' or '));
 	}

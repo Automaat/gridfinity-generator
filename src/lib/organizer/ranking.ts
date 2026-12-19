@@ -38,11 +38,18 @@ export function measure(project: Project, plan: OrganizerPlan) {
 	const wall = bin.wall;
 	const shell = width * depth * plan.floorZ +
 		2 * wall * (width + depth - 2 * wall) * (height - plan.floorZ);
-	let supportMm3 = 0;
+	let supportMm3 = bin.solidFill
+		? (width - 2 * wall) * (depth - 2 * wall) * (plan.rimZ - plan.floorZ) : 0;
 	let accessMm = Infinity;
 	let stability = Infinity;
 	for (const [j, item] of plan.items.entries()) {
-		supportMm3 += supportVolume(item, supports.get(item.support)!, plan, wall);
+		const support = supports.get(item.support)!;
+		if (bin.solidFill) {
+			const [x, y] = span(item.channel);
+			const bottom = support.kind === 'points' ? plan.floorZ : item.channel.min[2];
+			supportMm3 -= x * y * Math.max(0, plan.rimZ - bottom);
+		}
+		if (!bin.solidFill || support.kind === 'points') supportMm3 += supportVolume(item, support, plan, wall);
 		const [w, d, h] = item.size;
 		stability = Math.min(stability, (Math.min(w, d) + plan.rimZ - item.bounds.min[2]) / h);
 		const e = item.envelope;
@@ -56,6 +63,7 @@ export function measure(project: Project, plan: OrganizerPlan) {
 	}
 	const { grid, occupiedHeight, diagnostics } = plan;
 	const gridArea = grid[0] * grid[1];
+	supportMm3 = Math.max(0, supportMm3);
 	const materialMm3 = shell + supportMm3;
 	const stackMargin = plan.rimZ - Math.max(...plan.items.map(i => Math.max(i.occupiedTop, i.clearance.max[2])));
 	const tradeoffs = [
