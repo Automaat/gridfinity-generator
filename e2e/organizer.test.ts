@@ -1,5 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
+import init from 'manifold-3d';
+import { manifoldToStlBytes } from '../src/lib/cad/mesh-util';
 import { parseProject } from '../src/lib/organizer/project';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -30,11 +32,46 @@ test('round trips editable agent files and UTF-8 links, rejects invalid imports 
 	await page.goto(url);
 	await expect(page.getByLabel('Name',{exact:true})).toHaveValue('Dysk Łódź');
 	expect(parseProject((await save(page)).toString())).toEqual(design);
+	await button(page,'↻ 90°').click();
+	await expect(page).toHaveURL(/\/organizer$/);
+	await button(page,'↶ Undo').click();
 	await page.locator('input[accept^=".json"]').setInputFiles({ name:'bad.json',mimeType:'application/json',buffer:Buffer.from('{}') });
 	await expect(page.getByRole('alert')).toBeVisible();
 	expect(parseProject((await save(page)).toString())).toEqual(design);
 	await page.goto('/?w=4&l=3&h=5');
 	await expect(page.locator('input[type=number]').first()).toHaveValue('4');
+});
+
+test('reports edit cancellation while a STEP worker is running', async ({page}) => {
+	await page.route('**/*.wasm', async route => {
+		await page.getByRole('alert').waitFor();
+		await route.abort();
+	});
+	await button(page,'STEP').click();
+	await expect(button(page,'Cancel · step…')).toBeVisible();
+	await button(page,'↻ 90°').click();
+	await expect(page.getByRole('alert')).toContainText('STEP export cancelled');
+	await expect(button(page,'STEP')).toBeEnabled();
+});
+
+test('three added cases fit the default bed and dense STL projections remain editable', async ({page}) => {
+	await button(page,'+ Dimensions').click();
+	await button(page,'Duplicate').click();
+	await expect(page.getByText('5 × 1 U')).toBeVisible();
+	await expect(button(page,'STL')).toBeEnabled();
+	const m = await init();
+	m.setup();
+	const cylinder = m.Manifold.cylinder(12,25,25,2500);
+	const buffer = Buffer.from(manifoldToStlBytes(cylinder));
+	cylinder.delete();
+	await button(page,'STL / STEP').click();
+	await page.getByLabel('Local model').setInputFiles({ name:'dense.stl',mimeType:'model/stl',buffer });
+	await page.getByLabel('Model units').selectOption('mm');
+	await button(page,'Import in mm').click();
+	await button(page,'Use outline in organizer').click();
+	await expect(button(page,'Edit curves')).toBeVisible();
+	const design = parseProject((await save(page)).toString());
+	expect(design.objects.at(-1)?.size).toEqual([50,50,12]);
 });
 
 test('edits both drive orientations, shows collisions and restores a printable layout', async ({ page }) => {
@@ -71,8 +108,16 @@ test('edits objects, ranks variants, saves the local library and reloads offline
 	await button(page,'Save').click();
 	await button(page,'Close').click();
 	await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+	await page.reload();
+	await button(page,'3D').click();
+	await expect(page.getByText('✓ Fits')).toBeVisible();
+	await expect(page.getByRole('alert')).toHaveCount(0);
 	await context.setOffline(true);
 	await page.reload();
+	await button(page,'Rank layouts').click();
+	await expect(page.getByRole('button',{name:/^#1 ·/})).toBeVisible();
+	const stl = await save(page,'STL');
+	expect(stl.length).toBe(84+50*stl.readUInt32LE(80));
 	await button(page,'Library').click();
 	await button(page,'Add').click();
 	await expect(page.getByText('Items · 2')).toBeVisible();

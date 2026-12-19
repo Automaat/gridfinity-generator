@@ -5,6 +5,34 @@ import { planProject } from './plan';
 import pliers from '../../../examples/organizers/stepped-pliers.json';
 
 describe('organizer editor', () => {
+	it('centres added items on the automatic grid without moving fixed placements', () => {
+		const p = starter('Case');
+		appendItem(p,starter('Second'));
+		appendItem(p,starter('Third'));
+		expect(planProject(p)).toMatchObject({ grid: [5,1], fit: 'fits' });
+		expect(p.placements[1]!.position[0]).toBeCloseTo(0);
+		p.bin.grid = [6,4];
+		const previous = structuredClone(p.placements);
+		appendItem(p,starter('Fourth'));
+		expect(p.placements.slice(0,3)).toEqual(previous);
+	});
+
+	it('fits a dense CAD projection into the v1 vertex budget without resizing the object', () => {
+		const ring = Array.from({length:2500}, (_,i): [number,number] => {
+			const angle = Math.PI*2*i/2500;
+			return [25*Math.cos(angle),25*Math.sin(angle)];
+		});
+		const p = parseProject(JSON.stringify(fromOutline('Cylinder',[ring],12)));
+		expect(p.objects[0]!.size).toEqual([50,50,12]);
+		const shape = p.profiles[0]!;
+		expect(shape.kind === 'polygon' && shape.rings[0]!.length).toBeLessThanOrEqual(2048);
+	});
+
+	it('distinguishes disjoint parts from a full vertex budget', () => {
+		const a: [number,number][] = [[0,0],[2,0],[2,2],[0,2]];
+		expect(() => fromOutline('Pair',[a,[[5,5],[6,5],[5,6]]],10)).toThrow('contours');
+		expect(() => fromOutline('Part',[a],10,false,3)).toThrow('complex');
+	});
 	it('detaches shared definitions only on edit', () => {
 		const p = starter('Shared');
 		p.placements.push({ ...p.placements[0]!, id:'twin' });

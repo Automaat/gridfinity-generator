@@ -1,6 +1,8 @@
 import { bounds } from '../profile/profile';
+import { simplify } from '../profile/photo';
 import { parseProject, type Point, type Project, type Profile } from './project';
 import { planProject } from './plan';
+import { ringError } from './rings';
 
 export function encodeLink(p: Project) {
 	const bytes = new TextEncoder().encode(JSON.stringify(p));
@@ -29,11 +31,41 @@ export function starter(name: string): Project {
 	};
 }
 
-export function fromOutline(name: string, rings: Point[][], height: number, flipY = false) {
+export class OutlineError extends Error {
+	constructor(readonly reason: 'complex'|'contours') {
+		super(reason);
+	}
+}
+
+function vertexCount(data: Point[][]) {
+	return data.reduce((n,r) => n + r.length,0);
+}
+
+function fitOutline(rings: Point[][], budget: number) {
+	if (rings.length > 32) throw new OutlineError('complex');
+	const overBudget = vertexCount(rings) > budget;
+	// Only approximate oversized paths. Keep measured bounds and holes intact.
+	const result = rings.map(r => {
+		if (r.length <= 2048 && (!overBudget || r.length <= 32)) return r;
+		try {
+			const reduced = simplify([...r,r[0]!],0.02,2048);
+			if (reduced.length >= 3) return reduced;
+		} catch (e) {
+			if (!(e instanceof RangeError)) throw e;
+		}
+		throw new OutlineError('complex');
+	});
+	if (vertexCount(result) > budget) throw new OutlineError('complex');
+	if (ringError(result)) throw new OutlineError('contours');
+	return result;
+}
+
+export function fromOutline(name: string, rings: Point[][], height: number, flipY = false, budget = 8192) {
 	const { width, height: depth, x, y } = bounds(rings);
+	const contours = fitOutline(rings,budget);
 	const p = starter(name);
 	p.objects[0]!.size = [width, depth, height];
-	p.profiles = [{ id: 'shape', kind: 'polygon', rings: rings.map(r => r.map(([a,b]) =>
+	p.profiles = [{ id: 'shape', kind: 'polygon', rings: contours.map(r => r.map(([a,b]) =>
 		[a - x - width / 2, (b - y - depth / 2) * (flipY ? -1 : 1)])) }];
 	p.placements[0]!.pocketDepth = Math.min(10, height * 0.65);
 	return p;
@@ -63,7 +95,7 @@ export function itemProject(p: Project, index: number) {
 	return copy;
 }
 
-export function appendItem(p: Project, entry: Project) {
+export function appendItem(p: Project, entry: Project, center = p.bin.grid === 'auto') {
 	const copy = itemProject(entry, 0);
 	const ids = new Set([...p.profiles, ...p.placements, ...p.supports, ...p.objects].map(v => v.id));
 	let next = 0;
@@ -84,9 +116,17 @@ export function appendItem(p: Project, entry: Project) {
 	placement.object = object.id = fresh();
 	placement.support = support.id = fresh();
 	placement.id = fresh();
-	const right = Math.max(...planProject(p).items.map(i => i.envelope.max[0]));
-	const left = Math.min(...planProject(copy).items.map(i => i.envelope.min[0]));
-	placement.position[0] += right - left + Math.max(2, p.printer.minWall, p.printer.nozzle);
+	const existing = planProject(p).items;
+	const incoming = planProject(copy).items;
+	const right = Math.max(...existing.map(i => i.envelope.max[0]));
+	const left = Math.min(...incoming.map(i => i.envelope.min[0]));
+	const dx = right - left + Math.max(2, p.printer.minWall, p.printer.nozzle);
+	placement.position[0] += dx;
+	if (center) {
+		const start = Math.min(...existing.map(i => i.envelope.min[0]));
+		const end = Math.max(...incoming.map(i => i.envelope.max[0])) + dx;
+		for (const v of [...p.placements,placement]) v.position[0] -= (start + end)/2;
+	}
 	p.profiles.push(...copy.profiles);
 	p.objects.push(object);
 	p.supports.push(support);

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
 	import { language } from '$lib/i18n';
-	import { appendItem, decodeLink, editItem, encodeLink, fromOutline, prune, selection, starter, type Selection } from '$lib/organizer/editor';
+	import { appendItem, decodeLink, editItem, encodeLink, fromOutline, OutlineError, prune, selection, starter, type Selection } from '$lib/organizer/editor';
 	import { parseProject, type Point, type Project } from '$lib/organizer/project';
 	import { planProject, type Diagnostic } from '$lib/organizer/plan';
 	import { measure, objectives, type Alternative, type Objective } from '$lib/organizer/ranking';
@@ -26,6 +26,7 @@
 	let index = $state(0);
 	let history = $state.raw<{ project: Project; index: number }[]>([]);
 	let error = $state('');
+	let cancelled = $state('');
 	let link = $state('');
 	let library: Library;
 	let picker: HTMLInputElement;
@@ -75,6 +76,7 @@
 		error = '';
 		busy = job.kind;
 		const task = new Worker(new URL('../../lib/organizer/worker.ts', import.meta.url), { type: 'module' });
+		if (job.kind === 'step' || job.kind === 'stl') cancelled = '';
 		worker = task;
 		function failed(detail = '') {
 			if (worker !== task) return;
@@ -108,8 +110,12 @@
 		return undefined;
 	});
 
-	function commit(value: Project, selected = 0, remember = true) {
+	function commit(value: Project, selected = 0, remember = true, fromLink = false) {
 		const validated = parseProject(JSON.stringify(value));
+		if (!fromLink && location.hash.startsWith('#project=')) {
+			window.history.replaceState(window.history.state,'',location.pathname + location.search);
+		}
+		if (busy === 'step' || busy === 'stl') cancelled = busy.toUpperCase();
 		stop();
 		if (remember) history = [...history.slice(-39),{ project, index }];
 		project = validated;
@@ -134,11 +140,11 @@
 		history = history.slice(0,-1);
 	}
 	function add(entry: Project) {
-		edit(({p}) => appendItem(p,entry),project.placements.length);
+		edit(({p}) => appendItem(p,entry,p.bin.grid === 'auto' && locked.length === 0),project.placements.length);
 	}
 	function openHash() {
 		if (!location.hash.startsWith('#project=')) return;
-		try { commit(decodeLink(location.hash)); } catch { invalid(); }
+		try { commit(decodeLink(location.hash),0,true,true); } catch { invalid(); }
 	}
 	onMount(openHash);
 	async function file(input: HTMLInputElement) {
@@ -157,7 +163,13 @@
 	}
 	function outline(name: string, data: Point[][], h: number) {
 		try {
-			const entry = fromOutline(name.slice(0,128),data,h,source === 'photo');
+			let budget = 8192;
+			for (const shape of project.profiles) {
+				if (shape.kind === 'polygon' && !(source === 'edit' && shape === current.shape)) {
+					for (const ring of shape.rings) budget -= ring.length;
+				}
+			}
+			const entry = fromOutline(name.slice(0,128),data,h,source === 'photo',budget);
 			if (source === 'edit') {
 				edit(({object,shape,p}) => {
 					object.size = entry.objects[0]!.size;
@@ -165,7 +177,16 @@
 				});
 			} else add(entry);
 			if (!error) modal.close();
-		} catch { invalid(); }
+		} catch (e) {
+			if (!(e instanceof OutlineError)) return invalid();
+			if (e.reason === 'complex') {
+				error = pl ? 'Uprość obrys. Limit to 32 kontury, 2048 punktów na kontur i 8192 w projekcie.' :
+					'Simplify the outline. Limits are 32 contours, 2048 points per contour and 8192 per project.';
+			} else {
+				error = pl ? 'Wybierz jeden zamknięty obrys z otworami. Rozdziel osobne części i usuń przecięcia.' :
+					'Use one closed outline with optional holes. Separate disconnected parts and remove intersections.';
+			}
+		}
 	}
 	function move(id: string, [x,y]: Point) {
 		edit(({p}) => {
@@ -272,6 +293,10 @@
 						</button>
 					{/each}
 				</div>
+				{#if cancelled}
+					<p role="alert">{pl ? 'Zmiana projektu anulowała eksport ' + cancelled + '. Uruchom eksport ponownie.' :
+						cancelled + ' export cancelled because the project changed. Export again to save the new design.'}</p>
+				{/if}
 				<div class="max-h-36 overflow-auto">
 					{#each plan.diagnostics.slice(0,50) as d}
 						<p class={d.severity === 'error' ? 'text-rose-300' : 'text-amber-300'}>
