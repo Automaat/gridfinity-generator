@@ -1,5 +1,5 @@
 import type { BinParams } from '$lib/stores/params';
-import { interiorBox } from '$lib/cad/divider-layout';
+import { interiorBox } from '../cad/divider-layout.ts';
 import {
 	BASE_PROFILE_HEIGHT,
 	FLOOR_THICKNESS,
@@ -7,7 +7,7 @@ import {
 	lipProfileHeight,
 	lipProtrusion,
 	nominalHeight
-} from '$lib/cad/gridfinity-spec';
+} from '../cad/gridfinity-spec.ts';
 
 const PLA_DENSITY = 1.24; // g/cm³
 const FILAMENT_DIAMETER = 1.75; // mm
@@ -57,10 +57,14 @@ export function estimatePrint(p: BinParams): PrintEstimate {
 		volumeMm3 += p.dividersY * innerW * p.wallThickness * wallHeight * dividerFill;
 	}
 
+	return estimateVolume(volumeMm3, heightMm + effectiveProtrusion);
+}
+
+export function estimateVolume(volumeMm3: number, heightMm: number): PrintEstimate {
 	const volumeCm3 = volumeMm3 / 1000;
 	const filamentGrams = volumeCm3 * PLA_DENSITY;
 	const filamentMeters = volumeMm3 / FILAMENT_CROSS_SECTION / 1000;
-	const layers = (heightMm + effectiveProtrusion) / 0.2;
+	const layers = heightMm / 0.2;
 	const printTimeMinutes = Math.round(volumeCm3 * 8 + layers * 0.5);
 
 	return {
