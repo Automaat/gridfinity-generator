@@ -86,10 +86,10 @@ describe('buildBaseplateCombined', () => {
 	});
 });
 
-describe('connectors', () => {
-	const multi = (connector: BaseplateParams['connector']) =>
-		makeBp({ drawerWidth: 8 * PITCH, drawerDepth: 6 * PITCH, bedWidth: 180, bedDepth: 180, connector });
+const multi = (connector: BaseplateParams['connector']) =>
+	makeBp({ drawerWidth: 8 * PITCH, drawerDepth: 6 * PITCH, bedWidth: 180, bedDepth: 180, connector });
 
+describe('connectors', () => {
 	it('builds every connector type', () => {
 		for (const c of ['none', 'filament', 'dovetail', 'screw'] as const) {
 			expect(buildBaseplateAssembled(multi(c)).volume()).toBeGreaterThan(0);

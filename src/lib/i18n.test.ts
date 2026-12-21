@@ -14,7 +14,7 @@ interface LoadOptions {
 
 async function loadI18n(browser: boolean, stored: string | null = null, options: LoadOptions = {}) {
 	vi.resetModules();
-	vi.doMock('$app/environment', () => ({ browser }));
+	vi.doMock('$app/env', () => ({ browser }));
 
 	const storage: MockStorage = {
 		value: stored,
@@ -40,7 +40,7 @@ async function loadI18n(browser: boolean, stored: string | null = null, options:
 }
 
 afterEach(() => {
-	vi.doUnmock('$app/environment');
+	vi.doUnmock('$app/env');
 	vi.unstubAllGlobals();
 });
 
