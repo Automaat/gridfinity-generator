@@ -48,7 +48,7 @@ e2e/
 - **Styling:** Tailwind CSS v4
 - **Testing:** Vitest (unit), Playwright (e2e)
 - **Linting:** oxlint
-- **Runtime:** Node 24 (via mise)
+- **Runtime:** Node 26 (via mise)
 - **Deployment:** Static (no backend) — Vercel / Cloudflare Pages
 
 ## Common Commands
