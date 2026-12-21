@@ -8,7 +8,10 @@ import { buildBaseplateAssembled, buildBaseplateTiles, buildBaseplateCombined } 
 import { buildSkadisManifold } from './skadis-manifold';
 import { manifoldToMesh, manifoldToStlBlob, manifoldToStlBytes } from './mesh-util';
 import type { BinParams, BaseplateParams, SkadisParams } from '$lib/stores/params';
-import { classifyError, validateParams, validateBaseplate, validateSkadis, type WorkerErrorCode } from './worker-errors';
+import type { Project } from '../organizer/project';
+import type { OrganizerOptions } from '../organizer/supports';
+import type { previewOrganizer } from './organizer-export';
+import { InvalidParamsError, classifyError, validateParams, validateBaseplate, validateSkadis, type WorkerErrorCode } from './worker-errors';
 
 // Preview and STL export both run on the manifold engine (small WASM, eager).
 // STL is rebuilt at a finer tessellation than the preview. OpenCascade is
@@ -27,6 +30,7 @@ async function init() {
 const ready = init();
 
 export type WorkerRequest =
+	| { type: 'buildOrganizer' | 'exportOrganizer3MF' | 'exportOrganizerSTL' | 'exportOrganizerSTEP'; project: Project; options?: OrganizerOptions }
 	| { type: 'build'; params: BinParams }
 	| { type: 'exportSTEP'; params: BinParams }
 	| { type: 'exportSTL'; params: BinParams }
@@ -38,6 +42,7 @@ export type WorkerRequest =
 	| { type: 'exportSkadisSTEP'; params: SkadisParams };
 
 export type WorkerResponse =
+	| ({ type: 'organizer' } & ReturnType<typeof previewOrganizer>)
 	| {
 			type: 'mesh';
 			vertices: Float32Array;
@@ -47,6 +52,7 @@ export type WorkerResponse =
 		}
 	| { type: 'exportSTEP'; blob: Blob; filename: string }
 	| { type: 'exportSTL'; blob: Blob; filename: string }
+	| { type: 'export3MF'; blob: Blob; filename: string }
 	| { type: 'error'; code: WorkerErrorCode; message: string; requestType: WorkerRequest['type'] }
 	| { type: 'ready' };
 
@@ -62,7 +68,29 @@ self.addEventListener('message', async (e: MessageEvent<WorkerRequest>) => {
 	try {
 		await ready;
 
-		if (msg.type === 'build') {
+		if ('project' in msg) {
+			const { validateProject } = await import('../organizer/project');
+			const result = validateProject(msg.project);
+			if (!result.success) throw new InvalidParamsError(result.error.message);
+			const { previewOrganizer, organizer3MF, organizerSTL, organizerSTEP } = await import('./organizer-export');
+			if (msg.type === 'buildOrganizer') {
+				const preview = previewOrganizer(result.data, msg.options);
+				const meshes = [preview.bin, ...preview.inserts.map(p => p.mesh), ...preview.objects.map(p => p.mesh)];
+				const transfer = meshes.flatMap(mesh => Object.values(mesh).map(array => array.buffer));
+				self.postMessage({ type: 'organizer', ...preview } satisfies WorkerResponse, { transfer });
+			} else if (msg.type === 'exportOrganizer3MF') {
+				const file = await organizer3MF(result.data, msg.options);
+				self.postMessage({ type: 'export3MF', ...file } satisfies WorkerResponse);
+			} else if (msg.type === 'exportOrganizerSTL') {
+				const file = await organizerSTL(result.data, msg.options);
+				self.postMessage({ type: 'exportSTL', ...file } satisfies WorkerResponse);
+			} else {
+				const { init: initOCCT } = await import('./occt');
+				await initOCCT();
+				const file = await organizerSTEP(result.data, msg.options);
+				self.postMessage({ type: 'exportSTEP', ...file } satisfies WorkerResponse);
+			}
+		} else if (msg.type === 'build') {
 			validateParams(msg.params);
 			// Split bins render an exploded preview so the cut seams are visible; the
 			// build functions fall back to the whole bin when it fits one piece.

@@ -1,5 +1,6 @@
-/// <reference types="@sveltejs/kit" />
-import { build, files, version } from '$service-worker';
+import { version } from '$app/env';
+import { assets, immutable } from '$app/manifest';
+import { self as sw } from '$app/service-worker';
 
 // SvelteKit auto-registers this worker in production builds. Strategy:
 // - App shell (hashed JS/CSS + static files) is precached on install so repeat
@@ -10,8 +11,6 @@ import { build, files, version } from '$service-worker';
 //   content-hashed, an unchanged engine keeps its URL across deploys and is
 //   served from cache — no repeat download.
 
-const sw = self as unknown as ServiceWorkerGlobalScope;
-
 const APP_CACHE = `app-${version}`;
 const WASM_CACHE = 'opencascade-wasm';
 
@@ -19,10 +18,8 @@ const WASM_CACHE = 'opencascade-wasm';
 // fetchable assets — requesting them 404s on Cloudflare Pages / Netlify.
 const NON_SERVED = new Set(['/_headers', '/_redirects']);
 
-// Precache the app shell. The WASM is not part of `build`/`files` (it is a
-// worker asset), so the `.wasm` filter is belt-and-suspenders; the real reason
-// it stays out of the precache is that it is cached lazily on first fetch.
-const APP_ASSETS = [...build, ...files].filter(
+// Cache the CAD engine lazily, even if it appears in the manifest.
+const APP_ASSETS = [...immutable, ...assets].map(({ path }) => `/${path}`).filter(
 	(path) => !path.endsWith('.wasm') && !NON_SERVED.has(path)
 );
 
@@ -33,7 +30,7 @@ sw.addEventListener('install', (event) => {
 		(async () => {
 			const cache = await caches.open(APP_CACHE);
 			// Per-asset add so a single 404 can't abort the whole install (unlike addAll).
-			await Promise.allSettled(APP_ASSETS.map((path) => cache.add(path)));
+			await Promise.allSettled([...APP_ASSETS, '/organizer'].map((path) => cache.add(path)));
 		})()
 	);
 });
@@ -53,7 +50,9 @@ sw.addEventListener('activate', (event) => {
 
 async function cacheFirst(cacheName: string, request: Request): Promise<Response> {
 	const cache = await caches.open(cacheName);
-	const cached = await cache.match(request);
+	// Module preloads send Origin, unlike precache requests. These same-origin
+	// content-hashed assets have identical bytes across CORS request modes.
+	const cached = await cache.match(request, { ignoreVary: new URL(request.url).pathname.startsWith('/_app/immutable/') });
 	if (cached) return cached;
 	const response = await fetch(request);
 	if (response.ok) await cache.put(request, response.clone());
@@ -65,6 +64,10 @@ sw.addEventListener('fetch', (event) => {
 	const url = new URL(event.request.url);
 	if (url.origin !== sw.location.origin) return; // only manage our own assets
 
+	if (event.request.mode === 'navigate' && url.pathname === '/organizer') {
+		event.respondWith(fetch(event.request).catch(() => cacheFirst(APP_CACHE, new Request(url.origin + '/organizer'))));
+		return;
+	}
 	if (url.pathname.endsWith('.wasm')) {
 		event.respondWith(cacheFirst(WASM_CACHE, event.request));
 		return;

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { browser } from '$app/environment';
+	import { browser } from '$app/env';
 	import { T, useThrelte } from '@threlte/core';
 	import { interactivity, HTML, type IntersectionEvent } from '@threlte/extras';
 	import {

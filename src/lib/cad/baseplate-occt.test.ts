@@ -56,8 +56,8 @@ vi.mock('replicad', () => ({
 	setOC: vi.fn<() => void>(() => undefined)
 }));
 // The WASM kernel + its asset URL — never actually loaded under the mock.
-vi.mock('replicad-opencascadejs/src/replicad_single.js', () => ({ default: vi.fn<() => Promise<object>>(async () => ({})) }));
-vi.mock('replicad-opencascadejs/src/replicad_single.wasm?url', () => ({ default: 'replicad.wasm' }));
+vi.mock('replicad-opencascadejs', () => ({ default: vi.fn<() => Promise<object>>(async () => ({})) }));
+vi.mock('replicad-opencascadejs/wasm?url', () => ({ default: 'replicad.wasm' }));
 
 const { buildOcctBaseplate } = await import('./baseplate-occt');
 const replicad = await import('replicad');

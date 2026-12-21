@@ -1,0 +1,221 @@
+{
+  "version": 1,
+  "units": "mm",
+  "profiles": [
+    {
+      "id": "t7",
+      "width": 85,
+      "depth": 57,
+      "kind": "rectangle"
+    },
+    {
+      "id": "t7-2",
+      "width": 85,
+      "depth": 57,
+      "kind": "rectangle"
+    },
+    {
+      "id": "wide",
+      "width": 112,
+      "depth": 79,
+      "kind": "rectangle"
+    },
+    {
+      "id": "tall",
+      "width": 117,
+      "depth": 57,
+      "kind": "rectangle"
+    }
+  ],
+  "objects": [
+    {
+      "id": "t7",
+      "name": "Samsung T7 #1",
+      "size": [
+        85,
+        57,
+        8
+      ],
+      "profile": "t7"
+    },
+    {
+      "id": "t7-2",
+      "name": "Samsung T7 #2",
+      "size": [
+        85,
+        57,
+        8
+      ],
+      "profile": "t7-2"
+    },
+    {
+      "id": "wide",
+      "name": "112 x 79 x 13.8 mm",
+      "size": [
+        112,
+        79,
+        13.8
+      ],
+      "profile": "wide"
+    },
+    {
+      "id": "tall",
+      "name": "117 x 57 x 20 mm",
+      "size": [
+        117,
+        57,
+        20
+      ],
+      "profile": "tall"
+    }
+  ],
+  "supports": [
+    {
+      "id": "sleeve",
+      "kind": "pocket"
+    }
+  ],
+  "placements": [
+    {
+      "id": "t7",
+      "object": "t7",
+      "support": "sleeve",
+      "position": [
+        0,
+        -34.6
+      ],
+      "quantity": 1,
+      "rotation": 90,
+      "pose": {
+        "kind": "short-edge"
+      },
+      "insertion": [
+        0,
+        0,
+        -1
+      ],
+      "clearance": [
+        0.4,
+        0.4,
+        0
+      ],
+      "grip": [
+        0,
+        1,
+        12
+      ],
+      "pocketDepth": 35
+    },
+    {
+      "id": "t7-2",
+      "object": "t7-2",
+      "support": "sleeve",
+      "position": [
+        0,
+        -17.5
+      ],
+      "quantity": 1,
+      "rotation": 90,
+      "pose": {
+        "kind": "short-edge"
+      },
+      "insertion": [
+        0,
+        0,
+        -1
+      ],
+      "clearance": [
+        0.4,
+        0.4,
+        0
+      ],
+      "grip": [
+        0,
+        1,
+        12
+      ],
+      "pocketDepth": 35
+    },
+    {
+      "id": "wide",
+      "object": "wide",
+      "support": "sleeve",
+      "position": [
+        0,
+        2.5
+      ],
+      "quantity": 1,
+      "rotation": 90,
+      "pose": {
+        "kind": "short-edge"
+      },
+      "insertion": [
+        0,
+        0,
+        -1
+      ],
+      "clearance": [
+        0.4,
+        0.4,
+        0
+      ],
+      "grip": [
+        0,
+        1,
+        12
+      ],
+      "pocketDepth": 35
+    },
+    {
+      "id": "tall",
+      "object": "tall",
+      "support": "sleeve",
+      "position": [
+        0,
+        28.5
+      ],
+      "quantity": 1,
+      "rotation": 90,
+      "pose": {
+        "kind": "short-edge"
+      },
+      "insertion": [
+        0,
+        0,
+        -1
+      ],
+      "clearance": [
+        0.4,
+        0.4,
+        0
+      ],
+      "grip": [
+        0,
+        1,
+        12
+      ],
+      "pocketDepth": 35
+    }
+  ],
+  "bin": {
+    "grid": [
+      2,
+      2
+    ],
+    "heightUnits": 6,
+    "lip": false,
+    "wall": 1.6,
+    "floor": 2.25,
+    "solidFill": true
+  },
+  "printer": {
+    "bed": [
+      256,
+      256,
+      256
+    ],
+    "nozzle": 0.4,
+    "minWall": 1.2,
+    "bambuProfile": "fast"
+  }
+}
