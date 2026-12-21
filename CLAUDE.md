@@ -152,7 +152,8 @@ CI runs `lint` → `check` → tests → build → e2e (`.github/workflows/ci.ym
   - `unicorn/require-module-specifiers` — `export {}` is the canonical module marker in `app.d.ts`; its autofix produces invalid syntax.
   - `typescript/no-unsafe-type-assertion` — replicad/OCCT's fluent API returns broad base types; `as Solid`/`as Sketch` narrowing casts are unavoidable (type-aware only).
   - `typescript/no-unnecessary-type-parameters` — the single-use generic in `encode/decodeField` deliberately links a param key to its codec type (type-aware only).
-- **Type-aware lint** (`npm run lint:types`): `oxlint --type-aware` via `oxlint-tsgolint` (TS7 engine). Catches `no-floating-promises`, `no-misused-promises`, etc. Alpha — kept out of CI for now; run locally. Errors fail; it currently emits ~11 advisory `no-unnecessary-type-assertion` warnings on replicad casts (TS7 disagrees with the TS6 `check` gate — don't remove the casts, they keep `npm run check` green).
+- **Type-aware lint** (`npm run lint:types`): `oxlint --type-aware` via `oxlint-tsgolint` (TS7 engine). Catches `no-floating-promises`, `no-misused-promises`, etc. Alpha — kept out of CI for now; run locally. Errors fail; it currently emits ~11 advisory `no-unnecessary-type-assertion` warnings on replicad casts (don't remove the casts without re-running `npm run check`).
+- **svelte-check on TS7:** `npm run check` uses `tsconfig.check.json`, which extends `tsconfig.json` and adds `contentMappers` (`@sveltejs/ts-content-mapper`) so TS7 checks `.svelte` files. Keep `contentMappers` out of `tsconfig.json` — `oxlint --type-aware` rejects it without `--runExternalCode`.
 
 ## Deployment Constraints
 
